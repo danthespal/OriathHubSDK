@@ -1,6 +1,6 @@
 # OriathHub plugin documentation
 
-Build OriathHub plugins against the `OriathHub.Sdk` package. A plugin author needs the SDK package, the docs, and a host install to test against; they do not need the OriathHub source tree.
+Build OriathHub plugins against the `OriathHub.Sdk` package. A plugin author needs the SDK package, the docs, and a host install to test against; they do not need the OriathHub source tree. Download the package from the [OriathHubSDK releases page](https://github.com/danthespal/OriathHubSDK/releases).
 
 ## Guides
 

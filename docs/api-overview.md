@@ -121,7 +121,7 @@ foreach (var (tileName, positions) in area.TgtTilesLocations)
     {
         if (campsites.Any(room => room.ContainsGridPosition(position)))
         {
-            Log.Information($"{tileName} at {position} is inside the campsite");
+            Log.Info($"{tileName} at {position} is inside the campsite");
         }
     }
 }
@@ -333,7 +333,7 @@ foreach (var name in serverData.AvailableInventories)
 | `TryGetEntryAtSlot(x, y, out entry)` | `bool` | Resolves the occupied entry at a logical inventory slot. |
 | `this[y, x]` | `Item` | Item at a zero-based row/column slot. Returns an invalid zero-address item when the slot is empty or out of range. |
 
-`Item` derives from `Entity`. Inventory items use `EntityType.Item` and `EntitySubtype.InventoryItem`, so component access works the same way:
+`Item` derives from `Entity`. Inventory items use `EntityTypes.Item` and `EntitySubtypes.InventoryItem`, so component access works the same way:
 
 ```csharp
 var flasks = area.ServerDataObject.FlaskInventory;
@@ -1992,7 +1992,13 @@ ImGuiHelper.ToolTip("This is what the setting does.");
 // Small text helpers
 ImGuiHelper.HelpInline("Shown when hovering the (?) marker.");
 ImGuiHelper.Info("Disabled informational text.");
+
+// UI scale: convert a size designed at 100% to the user's current UI scale
+ImGui.SetNextItemWidth(ImGuiHelper.Scaled(150f));
+ImGui.Button("Apply", ImGuiHelper.Scaled(new Vector2(90, 22)));
 ```
+
+Wrap every hard-coded pixel size in your windows (widths, button sizes, child heights) in `ImGuiHelper.Scaled`, so your UI grows with the host's UI-scale setting instead of looking cramped at high scales. Sizes that come from the font or the ImGui style are already scaled. Do not use it for world-space or map-space drawing.
 
 `OriathHub.Utils.JsonHelper`:
 

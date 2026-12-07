@@ -30,7 +30,7 @@ Reading another process's memory for an online game can carry account risk under
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="OriathHub.Sdk" Version="0.10.0" />
+    <PackageReference Include="OriathHub.Sdk" Version="0.21.0" />
   </ItemGroup>
 </Project>
 ```
@@ -84,4 +84,8 @@ Build the plugin and copy the resulting DLL to the host's runtime plugin folder 
 
 The loader scans `Plugins/<FolderName>/<FolderName>*.dll` next to the running `OriathHub.exe`.
 
-See `Sdk/docs/` for the full guide and `Sdk/docs/examples.md` for focused snippets. Complete package-consumer projects live under `Sdk/samples/`, including `SampleHelloWorld` and `SampleStashPricing`.
+See [`docs/`](docs/README.md) for the full guide and [`docs/examples.md`](docs/examples.md) for focused snippets. Complete package-consumer projects live under [`samples/`](samples/), including `SampleHelloWorld` and `SampleStashPricing`.
+
+## Getting the package
+
+Download `OriathHub.Sdk.<version>.nupkg` from the [releases page](https://github.com/danthespal/OriathHubSDK/releases), commit it in your plugin's `SDK/` folder, and set the same version in your `PackageReference`. [Getting started](docs/getting-started.md) shows the full repository layout and `nuget.config`.

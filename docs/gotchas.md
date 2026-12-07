@@ -176,13 +176,38 @@ During early development, draw a small unconditional debug window. If you gate a
 
 ## Updating to a newer SDK package
 
-Use the `.nupkg` file distributed with the OriathHub version you are targeting. If you receive a newer SDK package with the same package version during private testing, clear NuGet's cached copy before rebuilding your plugin:
+Use the `.nupkg` from the [OriathHubSDK releases page](https://github.com/danthespal/OriathHubSDK/releases) that matches the OriathHub version you are targeting. If you receive a newer SDK package with the same package version during private testing, clear NuGet's cached copy before rebuilding your plugin:
 
 ```powershell
 Remove-Item -Recurse -Force "$env:USERPROFILE\.nuget\packages\oriathhub.sdk"
 ```
 
 For normal releases, the SDK package version should change when the plugin-facing API changes, so clearing the cache should not be necessary.
+
+## ImageSharp audit warnings (NU1902 / NU1903)
+
+Restoring against the SDK shows NuGet audit warnings for `SixLabors.ImageSharp` 3.1.12, the version the host ships and the SDK declares. They do not affect compilation. The fixed ImageSharp releases (3.2.0+) require a Six Labors license key to build, so the host stays on 3.1.12 for now. At runtime your plugin always uses the host's copy, so referencing a newer ImageSharp yourself does not help.
+
+The advisories involve TIFF decoding and encoding, ICC colour profiles, and `HistogramEqualization`. If your plugin only decodes images it ships itself, you can silence them in your `.csproj`:
+
+```xml
+<ItemGroup>
+  <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-v76p-62qx-wwq2" />
+  <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-gwg2-r3hj-4w44" />
+  <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-j3p4-wp97-rph4" />
+  <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-j9gm-c75j-xc9q" />
+  <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-wmxv-xphr-5c9g" />
+  <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-jjfr-hcj7-qf5w" />
+</ItemGroup>
+```
+
+If your plugin decodes images from the internet or from user-picked files, load them with a decoder configuration limited to the formats you need (for example PNG, JPEG and WebP), so a crafted TIFF is rejected instead of decoded:
+
+```csharp
+var configuration = new Configuration(new PngConfigurationModule(), new JpegConfigurationModule(), new WebpConfigurationModule());
+var options = new DecoderOptions { Configuration = configuration };
+using var image = Image.Load<Rgba32>(options, downloadedBytes);
+```
 
 ## Entity delta lists are empty on zone-change frames
 

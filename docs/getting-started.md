@@ -23,7 +23,7 @@ MyPlugin/
   MyPlugin.cs
 ```
 
-**`nuget.config`** — register the local feed, then re-add nuget.org:
+**`nuget.config`** — register the local feed, re-add nuget.org, and map each package to its source:
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
@@ -33,10 +33,20 @@ MyPlugin/
     <add key="oriathhub-sdk" value="SDK" />
     <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
   </packageSources>
+  <packageSourceMapping>
+    <packageSource key="oriathhub-sdk">
+      <package pattern="OriathHub.Sdk" />
+    </packageSource>
+    <packageSource key="nuget.org">
+      <package pattern="*" />
+    </packageSource>
+  </packageSourceMapping>
 </configuration>
 ```
 
-To obtain the `.nupkg`: grab it from an OriathHub release zip (it ships in `Sdk/`) or run `pwsh ./Sdk/build-sdk.ps1` from the OriathHub source tree. Copy it into your plugin's `SDK/` and commit it.
+The `packageSourceMapping` block makes NuGet take `OriathHub.Sdk` only from your committed `SDK/` folder, never from nuget.org. `OriathHub.Sdk` is not published on nuget.org, so without the mapping anyone could upload a package with that name there and a restore could pick it up instead of yours. Everything else (ImGui, ImageSharp, your own dependencies) still comes from nuget.org.
+
+To obtain the `.nupkg`: download `OriathHub.Sdk.<version>.nupkg` from the [OriathHubSDK releases page](https://github.com/danthespal/OriathHubSDK/releases). Each release is tagged with its SDK version and lists what changed for plugin authors. Copy the file into your plugin's `SDK/` and commit it.
 
 If your `.gitignore` contains a broad `*.nupkg` rule, un-ignore this specific path:
 
@@ -44,7 +54,7 @@ If your `.gitignore` contains a broad `*.nupkg` rule, un-ignore this specific pa
 !SDK/*.nupkg
 ```
 
-Use the package version matching the OriathHub build you target. When you update the SDK version, replace the `.nupkg` in `SDK/` and commit the new file.
+Use the package version matching the OriathHub build you target. When you update the SDK version, replace the `.nupkg` in `SDK/`, update the `Version` in your `PackageReference` to match, and commit both.
 
 ## Plugins Marketplace readiness
 
@@ -81,7 +91,8 @@ See [Distributing as a release ZIP](distributing-as-release.md) for the full set
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="OriathHub.Sdk" Version="0.18.0" />
+    <!-- Must match the OriathHub.Sdk.<version>.nupkg committed in SDK/. -->
+    <PackageReference Include="OriathHub.Sdk" Version="0.21.0" />
   </ItemGroup>
 
   <PropertyGroup>
