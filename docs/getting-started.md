@@ -92,7 +92,7 @@ See [Distributing as a release ZIP](distributing-as-release.md) for the full set
 
   <ItemGroup>
     <!-- Must match the OriathHub.Sdk.<version>.nupkg committed in SDK/. -->
-    <PackageReference Include="OriathHub.Sdk" Version="0.21.0" />
+    <PackageReference Include="OriathHub.Sdk" Version="0.22.0" />
   </ItemGroup>
 
   <PropertyGroup>

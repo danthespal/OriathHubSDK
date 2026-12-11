@@ -37,7 +37,7 @@ namespace OriathHub.Plugins.SampleStashPricing
         public override void OnEnable(bool isGameOpened)
         {
             this.visibleStashLease = ImportantUiElements.RequestVisibleStashItems();
-            this.refreshCoroutine = CoroutineHandler.Start(this.RefreshPrices(), "SampleStashPricing.Refresh");
+            this.refreshCoroutine = this.StartCoroutine(this.RefreshPrices(), "SampleStashPricing.Refresh");
         }
 
         /// <inheritdoc />
