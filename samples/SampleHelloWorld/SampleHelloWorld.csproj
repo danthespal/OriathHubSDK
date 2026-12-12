@@ -23,7 +23,7 @@
 
   <ItemGroup>
     <!-- Must match SDK/OriathHub.Sdk.<version>.nupkg. Sdk/build-sdk.ps1 updates both together. -->
-    <PackageReference Include="OriathHub.Sdk" Version="0.22.0" />
+    <PackageReference Include="OriathHub.Sdk" Version="0.23.0" />
   </ItemGroup>
 
   <!-- Silences the SDK's known ImageSharp 3.1.12 advisories (see docs/gotchas.md, "ImageSharp audit
