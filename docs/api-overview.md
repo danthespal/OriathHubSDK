@@ -1373,6 +1373,10 @@ for (var i = 0; i < panel.TotalChildrens; i++)
 | `AtlasMapsNodeUiElement.IsCompleted` | `bool` | `true` when `StatusState == 3`. |
 | `AtlasMapsNodeUiElement.CanRun` | `bool` | `true` when `StatusState == 1`. |
 | `AtlasMapsNodeUiElement.Content` | `IReadOnlyList<string>` | Canonical display names of the content rolled on the node (e.g. `Powerful Map Boss`, `Breach`, `Expedition`), read from the node's nested content elements. These match the names in `EndgameMapContent` verbatim. Empty when the node has no rolled content. |
+| `AtlasMapsNodeUiElement.IsPlayerHideout` | `bool` | `true` when the node is a hideout another player submitted to the atlas. |
+| `AtlasMapsNodeUiElement.PlayerHideoutOwner` | `string` | Account name of the player who submitted the hideout, such as `Name#1234`. Empty on other nodes. |
+| `AtlasMapsNodeUiElement.PlayerHideoutModifier` | `string` | Modifier the hideout applies to 3 to 5 nearby maps, such as `Powerful Map Boss Modifiers (3 to 5 Maps)`, with game text tags removed. Set on the hideout node and on each map it modifies; empty otherwise. |
+| `AtlasMapsNodeUiElement.PlayerHideoutReward` | `string` | Reward for completing all the maps the hideout modifies, such as `20x Orb of Alchemy`. Set on the hideout node and on each map it modifies; empty otherwise. |
 
 `EndgameMapBiomeId` maps to the `_rid` field in `EndgameMapBiomes.dat`:
 
@@ -1391,6 +1395,12 @@ for (var i = 0; i < panel.TotalChildrens; i++)
 | `10` | `Ocean` | `Ocean` |
 | `11` | `Island` | `Island` |
 | `12` | `OriathCity` | `Oriath` |
+
+**Player hideouts** (SDK 0.24.0 or later). A player hideout node has `IsPlayerHideout == true` and a non-empty `PlayerHideoutOwner`.
+The maps it modifies have `IsPlayerHideout == false` but carry the same `PlayerHideoutModifier` and
+`PlayerHideoutReward`, so test those strings to find them. The game can add the modifier to nearby maps while
+the atlas is open, and the host refreshes these properties every frame. `MapName` on a hideout node may be empty
+or a hideout area name, so do not rely on it to find hideouts.
 
 Use `IsSkillTreeOpen` when a plugin only needs to know that either tree is open. Use
 `IsPassiveSkillTreeOpen` or `IsAtlasSkillTreeOpen` when passive and atlas behavior should differ.

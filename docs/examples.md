@@ -632,9 +632,9 @@ private void Consider(Entity entity)
 }
 ```
 
-## Read atlas map nodes (biomes and content)
+## Read atlas map nodes (biomes, content and player hideouts)
 
-`GameUi.AtlasMapsNodesUiElements` is empty unless your plugin holds a lease (the host skips the per-frame node enumeration otherwise). Request it in `OnEnable`, dispose it in `OnDisable`, then read each node's name, biome, and rolled content. Biome names come from `EndgameMapBiomes`, indexed by `EndgameMapBiomeId`; the content names are already resolved on the node.
+`GameUi.AtlasMapsNodesUiElements` is empty unless your plugin holds a lease (the host skips the per-frame node enumeration otherwise). Request it in `OnEnable`, dispose it in `OnDisable`, then read each node's name, biome, and rolled content. Biome names come from `EndgameMapBiomes`, indexed by `EndgameMapBiomeId`; the content names are already resolved on the node. Player hideout owner, modifier and reward (SDK 0.24.0) are resolved on the node too.
 
 ```csharp
 using Coroutine;
@@ -676,6 +676,14 @@ public override void DrawUI()
         var content = node.Content.Count > 0 ? string.Join(", ", node.Content) : "—";
 
         draw.AddText(node.Position, 0xFFFFFFFF, $"{node.MapName} [{biome}] {content}");
+
+        // A player hideout, or one of the 3 to 5 maps it modifies.
+        if (node.IsPlayerHideout || node.PlayerHideoutReward.Length > 0)
+        {
+            var owner = node.IsPlayerHideout ? $"{node.PlayerHideoutOwner}'s Hideout | " : string.Empty;
+            draw.AddText(node.Position + new Vector2(0, 16), 0xFF73E68C,
+                $"{owner}{node.PlayerHideoutModifier} | Reward: {node.PlayerHideoutReward}");
+        }
     }
 }
 ```
