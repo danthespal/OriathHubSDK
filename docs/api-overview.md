@@ -457,8 +457,9 @@ Wrap the returned addresses in your own `UiElementBase` subclass (see
 
 ## Conquerors of Wraeclast
 
-`ConquerorsUi` (namespace `OriathHub.RemoteObjects.UiElement`) finds the Conquerors panels on the world
-map and reads the open mission's enemy army and the player's army. Call `TryRead` once per frame; the host
+`ConquerorsUi` (namespace `OriathHub.RemoteObjects.UiElement`, SDK 0.26.0 or later) finds the Conquerors panels on the world
+map and the endgame atlas, and reads the enemy army of the open mission or clicked atlas node and the
+player's army. Call `TryRead` once per frame; the host
 caches the panels and searches the UI again at most every 2 seconds while one is missing.
 
 | Member | Type | Description |
@@ -471,7 +472,8 @@ caches the panels and searches the UI again at most every 2 seconds while one is
 | Property | Type | Description |
 |---|---|---|
 | `MissionModal` | `UiElementBase` | The mission modal; `null` when closed. |
-| `OpenMission` | `ConquerorsMission` | The mission in the modal; `null` when it is closed. |
+| `AtlasNodePanel` | `UiElementBase` | The panel of a clicked Conquerors node on the endgame atlas; `null` when closed or when the node has no enemy army. |
+| `OpenMission` | `ConquerorsMission` | The mission in the modal, or else the atlas node's mission (named after the node's map, 4 columns); `null` when neither is open. |
 | `ArmyWindow` | `UiElementBase` | The army management window; `null` when closed. |
 | `Battlefield` | `UiElementBase` | The battlefield preparation screen; `null` when closed. |
 | `IsArmyBarVisible` | `bool` | The army bar at the bottom of the world map is visible. |
