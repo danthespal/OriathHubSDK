@@ -455,6 +455,58 @@ Wrap the returned addresses in your own `UiElementBase` subclass (see
 
 ---
 
+## Conquerors of Wraeclast
+
+`ConquerorsUi` (namespace `OriathHub.RemoteObjects.UiElement`) finds the Conquerors panels on the world
+map and reads the open mission's enemy army and the player's army. Call `TryRead` once per frame; the host
+caches the panels and searches the UI again at most every 2 seconds while one is missing.
+
+| Member | Type | Description |
+|---|---|---|
+| `TryRead(out ConquerorsUiState state)` | `static bool` | `false` when no Conquerors panel is visible or the troop table is not loaded. |
+| `SlotsPerRow` / `SlotCount` | `const int` | The army has 2 rows of 4 slots. |
+
+**`ConquerorsUiState` properties:**
+
+| Property | Type | Description |
+|---|---|---|
+| `MissionModal` | `UiElementBase` | The mission modal; `null` when closed. |
+| `OpenMission` | `ConquerorsMission` | The mission in the modal; `null` when it is closed. |
+| `ArmyWindow` | `UiElementBase` | The army management window; `null` when closed. |
+| `Battlefield` | `UiElementBase` | The battlefield preparation screen; `null` when closed. |
+| `IsArmyBarVisible` | `bool` | The army bar at the bottom of the world map is visible. |
+| `Placements` | `ConquerorsArmyStack?[]` | The 8 army slots, index `row * 4 + column`, row 0 = front; `null` where empty. |
+| `Reserve` | `List<ConquerorsArmyStack>` | Reserve stacks with troops left, in the reserve grid's order. |
+| `SlotTiles` | `UiElementBase[]` | The army window's slot elements, indexed like `Placements`. Only while the window is open. |
+| `ReserveTiles` | `List<UiElementBase>` | One reserve tile per `Reserve` entry. Only while the window is open. |
+| `ReserveViewport` | `UiElementBase` | The reserve grid's scroll area; a tile outside it is scrolled out of view. |
+
+**`ConquerorsMission`:** `Name`, `Columns` (battlefield columns per army, 2 to 4) and `EnemyStacks`.
+Each `ConquerorsEnemyStack` has `Troop`, `Row` (1 = front, 0 = back), `Column` and `Count`. Enemy column `c`
+faces the player's column `Columns - 1 - c`. **`ConquerorsArmyStack`:** `Troop` (`null` when its row did not
+resolve) and `Count`.
+
+`ConquerorsTroopTypes` (namespace `OriathHub.RemoteObjects.FilesStructures`) reads the troop table:
+
+| Member | Type | Description |
+|---|---|---|
+| `All` | `IReadOnlyList<ConquerorsTroopType>` | Every troop type, in table order. Empty outside the Conquerors areas. |
+| `TryGetById(id, out ConquerorsTroopType)` | `static bool` | Looks a troop up by its Id, e.g. to restore a saved army. |
+
+**`ConquerorsTroopType` properties:** `Index`, `Id`, `Name`, `Key`, `UnitPower`, `Properties`
+(`ConquerorsTroopProperty`: `Id`, `Name`, and `TagId`, the tag an `Effective*` property doubles damage
+against), `Tags` and `Resistances` (Ids such as `Ranged`, `Beast`, `FireResistant`).
+
+```csharp
+if (ConquerorsUi.TryRead(out var conquerors) && conquerors.OpenMission is { } mission)
+{
+    foreach (var enemy in mission.EnemyStacks)
+        Log.Info($"{mission.Name}: {enemy.Count}x {enemy.Troop.Name} in column {enemy.Column}", Name);
+}
+```
+
+---
+
 ## Shared item prices
 
 `Core.Prices` owns provider downloads and the per-league disk cache. The economy league is a **global
