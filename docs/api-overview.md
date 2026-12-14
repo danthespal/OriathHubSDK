@@ -477,6 +477,7 @@ caches the panels and searches the UI again at most every 2 seconds while one is
 | `ArmyWindow` | `UiElementBase` | The army management window; `null` when closed. |
 | `Battlefield` | `UiElementBase` | The battlefield preparation screen; `null` when closed. |
 | `IsArmyBarVisible` | `bool` | The army bar at the bottom of the world map is visible. |
+| `CatapultSlot` | `int` | In a siege battle (fortresses and strongholds), the slot the catapult must take, indexed like `Placements`; no troop stack can stand there. `-1` when the battle has no catapult or `Battlefield` is closed. SDK 0.27.0 or later. |
 | `Placements` | `ConquerorsArmyStack?[]` | The 8 army slots, index `row * 4 + column`, row 0 = front; `null` where empty. |
 | `Reserve` | `List<ConquerorsArmyStack>` | Reserve stacks with troops left, in the reserve grid's order. |
 | `SlotTiles` | `UiElementBase[]` | The army window's slot elements, indexed like `Placements`. Only while the window is open. |
