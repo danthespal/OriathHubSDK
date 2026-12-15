@@ -75,7 +75,7 @@ To react once per zone change, subscribe to `RemoteEvents.AreaChanged` (raised s
 
 | Member | Type | Description |
 |---|---|---|
-| `GameCurrentState` | `GameStateTypes` | Current game state, such as `InGameState`, `EscapeState`, or `GameNotLoaded`. |
+| `GameCurrentState` | `GameStateTypes` | Current game state, such as `InGameState` or `GameNotLoaded`. The Esc (pause) menu does not switch it to `EscapeState`; use `GameUi.IsEscapeMenuOpen`. |
 | `InGameStateObject` | `InGameState` | In-game data root. Valid only while the in-game state exists. |
 | `AreaLoading` | `AreaLoadingState` | Loading-screen state, including `CurrentAreaName`. |
 | `AllStates` | `Dictionary<IntPtr, GameStateTypes>` | Known game-state addresses resolved by the host. Mostly useful for diagnostics. |
@@ -1258,7 +1258,7 @@ if (entity.TryGetComponent<DiesAfterTime>(out _))
 
 | Member | Type | Description |
 |---|---|---|
-| `IsAnyLargePanelOpen` | `bool` | `true` if any blocking panel is open: left/right side panel, skill tree, or checkpoint-travel panel. Use this to hide world-space overlays while the player is in a menu. |
+| `IsAnyLargePanelOpen` | `bool` | `true` if any blocking panel is open: left/right side panel, skill tree, checkpoint-travel panel, atlas map, or Esc menu (Esc menu from SDK 0.28.0). Use this to hide world-space overlays while the player is in a menu. |
 | `IsSkillTreeOpen` | `bool` | `true` if a passive or atlas skill-tree graph view is visible. |
 | `IsPassiveSkillTreeOpen` | `bool` | `true` if the passive skill tree is visible. |
 | `IsAtlasSkillTreeOpen` | `bool` | `true` if the atlas skill tree is visible. |
@@ -1267,6 +1267,8 @@ if (entity.TryGetComponent<DiesAfterTime>(out _))
 | `LeftPanel` | `UiElementBase` | The currently open left panel. Visible only while open. |
 | `RightPanel` | `UiElementBase` | The currently open right panel. Visible only while open. |
 | `CheckpointTravelPanel` | `UiElementBase` | The checkpoint-travel screen. Visible only while open. |
+| `EscapeMenu` | `UiElementBase` | The Esc (pause) menu. Visible only while open. Keyboard/mouse mode only (zero address in controller mode). SDK 0.28.0 or later. |
+| `IsEscapeMenuOpen` | `bool` | `true` while the Esc menu is open, which pauses solo play. Use this to detect the pause; `GameCurrentState` stays `InGameState`. Always `false` in controller mode. SDK 0.28.0 or later. |
 | `WorldMapPanel` | `UiElementBase` | Deprecated compatibility alias for `CheckpointTravelPanel`. Existing plugins continue to work; use `CheckpointTravelPanel` in new code. |
 | `LargeMap` | `LargeMapUiElement` | The in-area large map. |
 | `MiniMap` | `MapUiElement` | The minimap. |
