@@ -523,7 +523,7 @@ if (Core.Prices.TryGetPrice(item, league, out var quote))
     ImGui.Text($"{quote.DisplayName}: {quote.ExaltedValue:0.##} ex ({quote.Source})");
 ```
 
-Use `GetStatus(league)`, `GetDivineToExaltedRate(league)`, and `RequestRefresh(league)` for status,
+Use `GetStatus(league)`, `GetExaltedRate(unit, league)`, and `RequestRefresh(league)` for status,
 conversion, and manual refresh. The initial provider is poe.ninja; callers depend on the host contract,
 not provider JSON.
 
@@ -550,6 +550,34 @@ if (Core.Prices.TryGetPrice(in query, Core.Prices.League, out var quote))
 
 `TryGetPrice(Item, …)` is just a convenience wrapper that builds a `PriceQuery` from the item's
 components.
+
+### Display currency (SDK 0.29.0 or later)
+
+Quotes are always in Exalted Orbs. To show them in another currency, store a `PriceUnit` (`Exalted`,
+`Divine`, `Chaos`) in your settings and divide by `GetExaltedRate(unit, league)`, the number of Exalted
+Orbs one unit is worth. It is always 1 for `Exalted` and zero until the league's catalogue has loaded,
+so fall back to Exalted on zero:
+
+```csharp
+public PriceUnit Unit = PriceUnit.Exalted;   // a settings field
+
+// Settings: offer every unit, or pass your own array to limit the choice.
+ImGuiHelper.IEnumerableComboBox("Display unit", PriceService.Units, ref settings.Unit);
+// ImGuiHelper.IEnumerableComboBox("Display unit", new[] { PriceUnit.Exalted, PriceUnit.Chaos }, ref settings.Unit);
+
+// Drawing: convert the quote.
+var unit = settings.Unit;
+var rate = Core.Prices.GetExaltedRate(unit, Core.Prices.League);
+if (rate <= 0) { unit = PriceUnit.Exalted; rate = 1; }
+ImGui.Text($"{quote.ExaltedValue / rate:0.##} {PriceService.GetUnitSuffix(unit)}");
+```
+
+| Member | Description |
+|---|---|
+| `PriceService.Units` | Every `PriceUnit`, in display order. |
+| `PriceService.GetUnitSuffix(unit)` | Short label: `ex`, `div` or `c`. |
+| `GetExaltedRate(unit, league)` | Exalted Orbs per one `unit`; 1 for `Exalted`, 0 before data. |
+| `GetDivineToExaltedRate(league)` | Same as `GetExaltedRate(PriceUnit.Divine, league)`; kept for older plugins. |
 
 For a "custom window" — one the host has no `ImportantUiElements` accessor for — see **Resolving a window
 found via Game UiExplorer** under [UI panels](#ui-panels) for how to relocate it, then price each slot with
