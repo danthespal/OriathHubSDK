@@ -2,20 +2,22 @@
 
 Your plugin repository can be **private** and still be installed and updated from the Plugins Marketplace by anyone with a valid OriathHub license. Users don't need a GitHub account or access to your repository.
 
-Requires OriathHub **1.6.0** or later (Plugins Marketplace **1.2.0**) on the user's machine.
+Works for both install types: plugins built from source, and plugins shipped as a [release ZIP](distributing-as-release.md). Requires OriathHub **1.6.1** or later (Plugins Marketplace **1.2.1**) on the user's machine.
 
 ## What "private" gives you, and what it doesn't
 
 - ✅ Only users with a valid OriathHub license can download your plugin through the Marketplace.
 - ✅ Nobody else can browse, clone or download the repository.
-- ❌ It doesn't hide your code from those licensed users. The Marketplace builds plugins from source, so every user who installs it gets the full source on their machine.
+- ❌ It doesn't hide a source plugin's code from those licensed users. The Marketplace builds it from source, so every user who installs it gets the full source on their machine. A release ZIP plugin gives them only what is in the ZIP.
 - ❌ Don't put secrets in the repository: no API keys, tokens or passwords.
-
-Private repositories are installed from source only. The [release ZIP](distributing-as-release.md) flow downloads releases anonymously, so it needs a public repository.
 
 ## 1. Prepare the repository
 
-Set it up exactly like a public Marketplace plugin; it must pass the [Plugins Marketplace readiness](getting-started.md#plugins-marketplace-readiness) checks:
+Set it up exactly like a public Marketplace plugin.
+
+A **release ZIP** plugin follows [Distributing as a release ZIP](distributing-as-release.md); nothing changes for a private repository.
+
+A **source** plugin must pass the [Plugins Marketplace readiness](getting-started.md#plugins-marketplace-readiness) checks:
 
 - a `net10.0-windows` / `x64` class library referencing `OriathHub.Sdk`;
 - an `SDK/` folder with the `OriathHub.Sdk.<version>.nupkg` committed in it;
@@ -54,7 +56,7 @@ We add the repository to the Marketplace catalog and enable access for it. Your 
 
 ## 4. Updating your plugin
 
-Push to your tracked branch as usual. Users see the update in the Marketplace within about 2 hours, when the catalog next refreshes, and install it with **Update**.
+Push to your tracked branch, or publish a new release for a release ZIP plugin, as usual. Users see the update in the Marketplace within about 2 hours, when the catalog next refreshes, and install it with **Update**.
 
 ## Removing access
 

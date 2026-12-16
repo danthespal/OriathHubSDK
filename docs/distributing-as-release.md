@@ -23,7 +23,7 @@ The Marketplace checks `https://api.github.com/repos/<owner>/<repo>/releases/lat
 
 So the *same box* handles both; you don't publish to the catalog, and there is no separate button — shipping a release zip is what opts your repo into this flow.
 
-> Only **public** repositories are supported. Release assets are downloaded anonymously; private repos are not supported.
+> The repository can be **private**: licensed OriathHub users still install and update it. See [Publishing a private plugin](private-plugins.md) (OriathHub 1.6.1 or later).
 
 ---
 
@@ -90,7 +90,7 @@ To ship an update, publish a **new release with a newer tag** and attach the new
 
 ## Checklist
 
-- [ ] Public GitHub repository.
+- [ ] Public GitHub repository, or a private one set up as in [Publishing a private plugin](private-plugins.md).
 - [ ] Repo name is a prefix of the plugin DLL name (`RitualPlugin` → `RitualPlugin.dll`).
 - [ ] Plugin built in Release; runtime DLLs + assets gathered.
 - [ ] `.zip` contains a `<RepoName>*.dll` at the root (or in a single top-level folder), plus all deps/assets, and **no** top-level `config/`.
