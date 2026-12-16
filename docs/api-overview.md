@@ -428,6 +428,8 @@ if (ClientExpedition.TryGetRuneForge(entity, out var forge, out var failure))
         if (recipe.RuneCount > forge.RuneSlotCount) continue;
         if (forge.LockedRuneSlotIndex >= recipe.RuneIndexes.Count) continue;
         if (recipe.RuneIndexes[forge.LockedRuneSlotIndex] != forge.LockedRuneIndex) continue;
+        // Also check MinAreaLevel/MaxAreaLevel, and for a recipe using fewer runes than the forge
+        // has slots, that one of its RuneWeights matches the forge's locked rune and slot.
 
         var query = new PriceQuery { Path = recipe.RewardPath, ArtPath = recipe.RewardArtPath, StackCount = 1 };
         if (Core.Prices.TryGetPrice(in query, Core.Prices.League, out var quote))
@@ -443,7 +445,9 @@ else
 ### Rune-forge reward panel
 
 `RuneshapeRewardPanel` (namespace `OriathHub.RemoteObjects.UiElement`) finds the scrolling reward list
-a rune forge opens. The panel sits at no fixed offset from the game UI, so the host walks down to it.
+a rune forge opens. The host follows the game's own pointers from the game UI to the rune forge window
+and its reward list, so the lookup is cheap enough to run every frame. `TryLocate` returns `false` while
+the rune forge window is closed and while its list has no rows yet.
 
 | Member | Type | Description |
 |---|---|---|

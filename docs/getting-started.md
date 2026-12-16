@@ -75,6 +75,8 @@ If you don't want to publish your source, ship the **compiled** plugin as a `.zi
 
 See [Distributing as a release ZIP](distributing-as-release.md) for the full setup (GitHub repo, ZIP layout, release tag, and updates).
 
+To keep the repository itself private, so only licensed OriathHub users can download it from the Marketplace, see [Publishing a private plugin](private-plugins.md).
+
 ## 1. Create the project
 
 ```xml
@@ -92,7 +94,7 @@ See [Distributing as a release ZIP](distributing-as-release.md) for the full set
 
   <ItemGroup>
     <!-- Must match the OriathHub.Sdk.<version>.nupkg committed in SDK/. -->
-    <PackageReference Include="OriathHub.Sdk" Version="0.29.0" />
+    <PackageReference Include="OriathHub.Sdk" Version="0.30.0" />
   </ItemGroup>
 
   <PropertyGroup>
