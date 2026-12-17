@@ -636,6 +636,8 @@ private void Consider(Entity entity)
 
 `GameUi.AtlasMapsNodesUiElements` is empty unless your plugin holds a lease (the host skips the per-frame node enumeration otherwise). Request it in `OnEnable`, dispose it in `OnDisable`, then read each node's name, biome, and rolled content. Biome names come from `EndgameMapBiomes`, indexed by `EndgameMapBiomeId`; the content names are already resolved on the node. Player hideout owner, modifier and reward (SDK 0.24.0) are resolved on the node too.
 
+SDK 0.32.0 also exposes `node.IsRecruitmentOutpost` and `node.RecruitableUnit`. The latter is a `ConquerorsTroopType` resolved directly from the node's recruitment offer index; reading it does not require opening a tooltip or selecting the node. It is null on other nodes or while offer data is unavailable. Use `Name` for display and `Id` to distinguish variants that share a name.
+
 ```csharp
 using Coroutine;
 using OriathHub.RemoteObjects.FilesStructures; // EndgameMapBiomes
