@@ -2,7 +2,7 @@
 
 Your plugin repository can be **private** and still be installed and updated from the Plugins Marketplace by anyone with a valid OriathHub license. Users don't need a GitHub account or access to your repository.
 
-Works for both install types: plugins built from source, and plugins shipped as a [release ZIP](distributing-as-release.md). Requires OriathHub **1.6.1** or later (Plugins Marketplace **1.2.1**) on the user's machine.
+Works for both install types: plugins built from source, and plugins shipped as a [release ZIP](distributing-as-release.md). Requires OriathHub **1.7.0** or later (Plugins Marketplace **1.3.0**) on the user's machine.
 
 ## What "private" gives you, and what it doesn't
 

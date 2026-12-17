@@ -23,7 +23,7 @@ The Marketplace checks `https://api.github.com/repos/<owner>/<repo>/releases/lat
 
 So the *same box* handles both; you don't publish to the catalog, and there is no separate button — shipping a release zip is what opts your repo into this flow.
 
-> The repository can be **private**: licensed OriathHub users still install and update it. See [Publishing a private plugin](private-plugins.md) (OriathHub 1.6.1 or later).
+> The repository can be **private**: licensed OriathHub users still install and update it. See [Publishing a private plugin](private-plugins.md) (OriathHub 1.7.0 or later).
 
 ---
 
