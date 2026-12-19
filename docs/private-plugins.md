@@ -56,7 +56,7 @@ We add the repository to the Marketplace catalog and enable access for it. Your 
 
 ## 4. Updating your plugin
 
-Push to your tracked branch, or publish a new release for a release ZIP plugin, as usual. Users see the update in the Marketplace within about 2 hours, when the catalog next refreshes, and install it with **Update**.
+Push to your tracked branch, or publish a new release for a release ZIP plugin, as usual. Users see the update in the Marketplace within about 2 hours, when the catalog next refreshes, and install it with **Update**. A user who clicks the plugin's **Check for update** or **Fetch / refresh** sees it at once.
 
 ## Removing access
 

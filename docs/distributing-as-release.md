@@ -86,6 +86,8 @@ What does **not** work: the plugin DLL nested in a subfolder *while other entrie
 
 To ship an update, publish a **new release with a newer tag** and attach the new `.zip`. The Marketplace's update check (on startup, on the periodic auto-check, or via the card's **Check for update** button) compares the latest release id against the installed one. When they differ, the card shows an `[<tag>]` badge and an **Update** button that re-downloads and reinstalls — preserving the user's `config/`.
 
+> Always publish a **new release**. Replacing the `.zip` on an existing release keeps its tag and release id, so no user is offered the update. A pre-release is never offered as an update either.
+
 ---
 
 ## Checklist

@@ -206,6 +206,7 @@ if (entity.TryGetComponent<Render>(out var render))
 | Member | Type | Description |
 |---|---|---|
 | `Path` | `string` | Asset path (e.g. `"Metadata/Monsters/Mercenaries/..."`). |
+| `TypeHash` | `uint` | Hash of the entity's type, shared by every entity of one kind. The game compares it to tell entity kinds apart. |
 | `Id` | `uint` | Unique ID within the current area instance. |
 | `IsValid` | `bool` | Whether the entity is present in game memory this frame. |
 | `EntityType` | `EntityTypes` | Broad classification. |
@@ -368,6 +369,19 @@ server data (~5x/sec).
 | `Chains` | `IReadOnlyList<ExpeditionChain>` | One chain per detonator, in the game's order. |
 | `Refresh()` | `void` | Re-reads the controller now. Explosives are placed faster than the server data refreshes, so call this when following a placement in progress. Call it from the render thread, like the rest of the host's updates. |
 | `ClientExpedition.TryGetRuneForge(entity, out RuneForgeState, out string failure)` | `static bool` | Reads a rune forge entity's selector. `failure` says what was missing when it returns `false`. |
+| `IsGreatExpedition` | `bool` | The game treats this expedition as a great one, which raises the base radius and fuse. Decided by the area's variant ids: regular map expeditions carry it too. |
+| `IsTreasureVariant` | `bool` | The area variant where an explosive's radius grows with the targets it covers. Use `GetPlacementRadius` there. |
+| `ExplosionRadiusPct` / `ExplosionAreaPct` / `FuseLengthPct` | `int` | The area's explosive radius, explosive area and maximum placement distance +%. These come from map, waystone and atlas-node modifiers. `0` when the area has none. |
+| `ExplosionRadius` | `int` | Explosion radius in grid units, as the game computes it. Multiply by `area.WorldToGridConvertor` for world units. |
+| `FuseLimit` | `int` | Longest fuse, in grid units of path length, from the previous explosive (or the detonator) to the next. |
+| `GetExplosionRadius(int extra)` | `int` | The radius for extra modifier points; `ExplosionRadius` is this with `0`. |
+| `ClientExpedition.GetEntityBlastRadius(entity, explosionRadius)` | `static int` | The radius an explosion uses against one entity: plus the entity's `Positioned.ExplosionRadiusBonus` when the game can detonate it. |
+| `ClientExpedition.IsInBlast(entity, point, explosionRadius)` | `static bool` | Whether an explosive at grid `point` hits `entity`, by the game's own test (whole-unit grid, squared distance). |
+| `GetPlacementRadius(point, trackedEntities)` | `int` | The radius an explosive placed at `point` would get. Differs from `ExplosionRadius` only on the treasure variant, where each target it would be the first to cover adds to it. Pass the entities behind `TrackedEntities`. |
+
+Stat ids and base values are read from the game's own code at each patch, so these stay right
+without a plugin update. `ExplosionRadius`, `FuseLimit` and the percentages refresh with the
+controller (and with `Refresh()`).
 
 **`ExpeditionChain` properties:**
 
@@ -394,6 +408,20 @@ if (expedition.IsAvailable && expedition.Chains.Count > 0)
     expedition.Refresh();                      // following a placement in progress
     var chain = expedition.Chains[0];
     Log.Info($"{chain.PlacedPoints.Count}/{chain.MaxExplosives} placed from {chain.Origin}", Name);
+    Log.Info($"radius {expedition.ExplosionRadius} grid " +
+             $"({expedition.ExplosionRadius * area.WorldToGridConvertor:0} world), fuse {expedition.FuseLimit}", Name);
+}
+
+// Which tracked entities would an explosive at grid `point` hit?
+var trackedAddresses = new HashSet<IntPtr>(expedition.TrackedEntities);
+var tracked = area.GetAwakeEntitiesSnapshot().Where(e => trackedAddresses.Contains(e.Address)).ToList();
+var radius = expedition.GetPlacementRadius(point, tracked);
+foreach (var entity in tracked)
+{
+    if (ClientExpedition.IsInBlast(entity, point, radius))
+    {
+        // ...
+    }
 }
 ```
 
@@ -898,6 +926,7 @@ Faction and alignment.
 | `Flags` | `byte` | Raw reaction flags byte. |
 | `Rotation` | `float` | The entity's facing, in radians. Read from the game on access rather than refreshed for every entity — read it once per frame, not repeatedly. |
 | `ExplosionRadiusBonus` | `int` | Extra hit radius, in grid units, of an explosion centred on this entity; `0` for entities the game never blows up. Read on access, like `Rotation`. |
+| `TryGetGridPosition(out StdTuple2D<int> grid)` | `bool` | The entity's grid cell in whole units, the position the game measures Expedition ranges against. `false` until the game has placed the entity. Read on call, like `Rotation`. |
 
 ```csharp
 if (entity.TryGetComponent<Positioned>(out var pos) && !pos.IsFriendly)
