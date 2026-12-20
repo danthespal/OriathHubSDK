@@ -400,14 +400,26 @@ controller (and with `Refresh()`).
 | `LockedRuneIndex` | `int` | Rune table index of the pre-locked rune. |
 | `LockedRuneName` | `string` | Display name of that rune; empty when it could not be named. |
 | `SelectedRecipeIndex` | `int` | Recipe table index the player picked, or `-1` while none is picked. |
+| `PropagationSlotIndexes` | `IReadOnlyList<int>` | Zero-based gold-framed slots; independent of the locked slot and possibly more than one. |
+| `CanPropagate` | `bool` | Selector mode and area modifiers permit carryover. |
+| `GetPropagationRuneIndexes(recipe)` | `IReadOnlyList<int>` | Distinct rune indexes from that recipe's framed slots. Shorter recipes leave absent slots empty; disabled carryover returns no runes. |
+
+SDK 0.35.0 preserves the original five-argument `RuneForgeState` constructor and deconstruction.
+The locked rune is not necessarily the rune that propagates. Before recipe selection, evaluate the
+candidate recipe's runes at the propagation slots; after selection, honor `SelectedRecipeIndex` even
+when its reward has no market quote. `RuneshapeRewardPanel.TryReadRowRecipe(row, out recipe, out slots)`
+resolves the exact recipe and propagation slots of a reward-list child, independently of its label.
+`RuneshapeRewardPanel.TryGetCurrentRemnantId(out uint entityId)` identifies the open panel's remnant,
+including when several forges offer identical recipes. Match it to `Entity.Id`; do not choose a nearest
+forge by position. All three APIs return `false` when their required UI data is unavailable.
 
 ```csharp
 var expedition = area.ServerDataObject.Expedition;
 if (expedition.IsAvailable && expedition.Chains.Count > 0)
 {
     expedition.Refresh();                      // following a placement in progress
-    var chain = expedition.Chains[0];
-    Log.Info($"{chain.PlacedPoints.Count}/{chain.MaxExplosives} placed from {chain.Origin}", Name);
+    foreach (var chain in expedition.Chains)    // maps can contain several detonators
+        Log.Info($"{chain.PlacedPoints.Count}/{chain.MaxExplosives} placed from {chain.Origin}", Name);
     Log.Info($"radius {expedition.ExplosionRadius} grid " +
              $"({expedition.ExplosionRadius * area.WorldToGridConvertor:0} world), fuse {expedition.FuseLimit}", Name);
 }
@@ -966,6 +978,7 @@ Like `ObjectMagicProperties` but for items (ground drops, inventory items). Mods
 | Member | Type | Description |
 |---|---|---|
 | `Rarity` | `Rarity` | `Normal`, `Magic`, `Rare`, `Unique`. |
+| `ItemLevel` | `int` | Item level of the owning item (SDK 0.34.0). Mod tiers whose required level is above it cannot roll on the item. |
 | `ImplicitMods` | `List<(string, (float, float))>` | Implicit mods. |
 | `ExplicitMods` | `List<(string, (float, float))>` | Explicit (rolled) mods. |
 | `EnchantMods` | `List<(string, (float, float))>` | Enchantment mods. |
@@ -1846,6 +1859,13 @@ public override void DrawUI()
 Visible stash occupancy is opt-in. `RequestVisibleStashItems()` populates `VisibleStashItems` with the
 cell element, inventory identity, and authoritative `InventoryEntry`. Normal grids and special/folder
 subtabs are resolved by the host. Draw using each cell's own `Position` and `Size`.
+
+SDK 0.34.0 also exposes `VisibleStashSlots` under the same lease. This contains the visible
+special-tab controls even when empty. Each `VisibleStashSlot` has its `Inventory`, `Element`, full
+logical rectangle (`X`, `Y`, `Width`, `Height`), `IsAvailable`, and nullable `Entry`. Check
+`IsAvailable` first: false means the inventory read is incomplete or unresolved, not empty.
+When true, a null `Entry` means empty. The control can be larger than its item, as with the currency
+tab's 2-by-4 crafting slot holding a 2-by-1 belt. Normal grids still use `VisibleStashItems`.
 
 ```csharp
 private IDisposable? stashLease;
