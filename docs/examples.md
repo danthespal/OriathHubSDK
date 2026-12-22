@@ -226,7 +226,7 @@ public override void DrawUI()
 
 ## Keep visual overlays visible while settings are focused
 
-Use `FocusHelper.IsGameOrOverlayForeground()` for visual overlays that users may tune live from OriathHub settings. This keeps the overlay visible when the game is behind the settings window. Use `FocusHelper.IsGameForeground()` or `Core.Process.Foreground` instead for hotkeys, automation logic, and true "hide when game is in the background" settings.
+Use `FocusHelper.IsGameOrOverlayForeground()` for visual overlays that users may tune live from OriathHub settings. This keeps the overlay visible when the game is behind the settings window. Use `FocusHelper.IsGameForeground()` instead for hotkeys, automation logic, and settings that must only consider the game window. The host already applies its own *Hide when game is in background* setting; add this check only if your plugin should always hide.
 
 ```csharp
 public override void DrawUI()
@@ -248,7 +248,7 @@ public override void DrawUI()
 
 ## React to area changes
 
-Coroutines run on the render thread. Keep the returned `ActiveCoroutine`, cancel it in `OnDisable`, and avoid blocking work inside the coroutine.
+Coroutines run on the render thread, so avoid blocking work inside them. `StartCoroutine` lets the host cancel the coroutine when the plugin is disabled or reloaded; cancelling it yourself in `OnDisable` is optional.
 
 ```csharp
 using Coroutine;
@@ -260,7 +260,7 @@ private ActiveCoroutine? areaCoroutine;
 
 public override void OnEnable(bool isGameOpened)
 {
-    areaCoroutine = CoroutineHandler.Start(OnAreaChanged(), "MyPlugin.AreaChanged");
+    areaCoroutine = StartCoroutine(OnAreaChanged(), "MyPlugin.AreaChanged");
 }
 
 public override void OnDisable()
@@ -298,7 +298,7 @@ private bool hasBreachPreload;
 
 public override void OnEnable(bool isGameOpened)
 {
-    preloadsCoroutine = CoroutineHandler.Start(OnPreloadsUpdated(), "MyPlugin.Preloads");
+    preloadsCoroutine = StartCoroutine(OnPreloadsUpdated(), "MyPlugin.Preloads");
 }
 
 public override void OnDisable()
@@ -321,7 +321,7 @@ private IEnumerator<Wait> OnPreloadsUpdated()
 
 ## Add a foreground hotkey
 
-Global hotkeys are useful for plugin toggles. Avoid sending keys unless your plugin is explicitly an automation plugin.
+Global hotkeys are useful for plugin toggles. `HotkeyHelper` does not check focus, so check it yourself. Avoid sending keys unless your plugin is explicitly an automation plugin.
 
 ```csharp
 using ClickableTransparentOverlay.Win32;
@@ -331,7 +331,7 @@ private bool f5WasDown;
 
 public override void DrawUI()
 {
-    if (Core.Process.Foreground && HotkeyHelper.IsPressedOnce(VK.F5, ref f5WasDown))
+    if (FocusHelper.IsGameForeground() && HotkeyHelper.IsPressedOnce(VK.F5, ref f5WasDown))
     {
         settings.ShowWindow = !settings.ShowWindow;
     }
@@ -528,7 +528,7 @@ private CustomTrackedObject? tracked;
 public override void OnEnable(bool isGameOpened)
 {
     tracked = new CustomTrackedObject(IntPtr.Zero);
-    refreshCoroutine = CoroutineHandler.Start(RefreshCustomData(), "MyPlugin.CustomData");
+    refreshCoroutine = StartCoroutine(RefreshCustomData(), "MyPlugin.CustomData");
 }
 
 public override void OnDisable()
@@ -585,8 +585,8 @@ private ActiveCoroutine? areaCoroutine;
 public override void OnEnable(bool isGameOpened)
 {
     SeedFromSnapshot(); // catch entities already present in the current area
-    deltaCoroutine = CoroutineHandler.Start(TrackDelta(), "MyPlugin.TrackDelta");
-    areaCoroutine = CoroutineHandler.Start(OnAreaChanged(), "MyPlugin.AreaChanged");
+    deltaCoroutine = StartCoroutine(TrackDelta(), "MyPlugin.TrackDelta");
+    areaCoroutine = StartCoroutine(OnAreaChanged(), "MyPlugin.AreaChanged");
 }
 
 public override void OnDisable()
@@ -634,14 +634,11 @@ private void Consider(Entity entity)
 
 ## Read atlas map nodes (biomes, content and player hideouts)
 
-`GameUi.AtlasMapsNodesUiElements` is empty unless your plugin holds a lease (the host skips the per-frame node enumeration otherwise). Request it in `OnEnable`, dispose it in `OnDisable`, then read each node's name, biome, and rolled content. Biome names come from `EndgameMapBiomes`, indexed by `EndgameMapBiomeId`; the content names are already resolved on the node. Player hideout owner, modifier and reward (SDK 0.24.0) are resolved on the node too.
-
-SDK 0.32.0 also exposes `node.IsRecruitmentOutpost` and `node.RecruitableUnit`. The latter is a `ConquerorsTroopType` resolved directly from the node's recruitment offer index; reading it does not require opening a tooltip or selecting the node. It is null on other nodes or while offer data is unavailable. Use `Name` for display and `Id` to distinguish variants that share a name.
+`GameUi.AtlasMapsNodesUiElements` is empty unless your plugin holds a lease (the host skips the per-frame node enumeration otherwise). Request it in `OnEnable`, dispose it in `OnDisable`, then read each node's name, biome, and rolled content. Biome names come from `EndgameMapBiomes`, indexed by `EndgameMapBiomeId`; the content names are already resolved on the node. Player hideout owner, modifier and reward, and the unit a recruitment outpost offers (`node.RecruitableUnit`), are resolved on the node too. See [UI panels](api-overview.md#ui-panels) for every node member.
 
 ```csharp
-using Coroutine;
-using OriathHub.RemoteObjects.FilesStructures; // EndgameMapBiomes
-using OriathHub.RemoteObjects.UiElement;       // ImportantUiElements
+using OriathHub.RemoteObjects.FilesStructures;          // EndgameMapBiomes
+using OriathHub.RemoteObjects.States.InGameStateObjects; // ImportantUiElements
 using System;
 using System.Numerics;
 

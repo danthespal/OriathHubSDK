@@ -9,7 +9,7 @@ The host loads each plugin into a collectible `PluginAssemblyLoadContext`. The l
 Consequences:
 
 - Do not ship `OriathHub.dll` or `GameOffsets.dll` next to your plugin DLL. The SDK provides them as compile-time reference assemblies.
-- Do not copy the shared SDK dependencies (`ImGuiNET`, `ClickableTransparentOverlay`, `Coroutine`, `Newtonsoft.Json`, `SixLabors.ImageSharp`) unless you have a specific versioning problem and know how it will resolve at runtime.
+- Do not copy the shared SDK dependencies (`ImGui.NET`, `ClickableTransparentOverlay`, `Coroutine`, `Newtonsoft.Json`, `SixLabors.ImageSharp`) either. Unlike the two host assemblies, a copy in your plugin folder wins over the host's, so its types are no longer the host's types.
 - Treat `Core.OHSettings` as host-owned. Read it when needed, but store plugin settings in your own file under `DllDirectory`.
 
 ## Trust model — plugins run with full access
@@ -26,7 +26,7 @@ Author responsibly: keep your plugin to reads through the documented `Core` faca
 
 ## SDK version stamps
 
-The SDK package stamps consuming plugin assemblies with `AssemblyMetadata("OriathHubSdkVersion", "...")`. `PluginManager` logs the plugin SDK version and the host SDK version when the plugin loads.
+The SDK package stamps consuming plugin assemblies with `AssemblyMetadata("OriathHubSdkVersion", "...")`. `PluginManager` logs the plugin SDK version and the host SDK version when the plugin loads, and shows a mismatch on the plugin in the Plugins tab.
 
 The loader warns when the major version differs or when a plugin was built against a newer SDK than the host. The plugin may still load, but it can reference APIs the running host does not provide. Rebuild against the SDK version that matches the host before investigating runtime bugs.
 
@@ -49,7 +49,7 @@ Then include those DLLs in your deployment target:
 </ItemGroup>
 ```
 
-Avoid unmanaged/native dependencies when possible. If you need one, test reload and startup carefully because native load/unload behavior is less forgiving.
+Avoid unmanaged/native dependencies when possible. If you need one, ship it in the `runtimes/` layout inside your plugin folder. When that folder exists, the host loads your dependencies from their files instead of from memory, so those files stay locked while the plugin is loaded. Test reload and startup carefully because native load/unload behavior is less forgiving.
 
 ## Multi-project plugins (a shared library alongside the plugin)
 
@@ -60,7 +60,7 @@ A plugin can be more than one project — e.g. a thin `MyPlugin.csproj` plus a `
 
 The only thing you must get right is **deployment** — your build has to land every DLL the plugin needs in the host folder, and **only** those. The default copy target ships just your own `<TargetName>.dll`, so a separate sidecar would be left behind and the plugin would fail to load at runtime. Pick one of two patterns:
 
-**A. Merge into a single DLL (simplest).** Use [ILRepack](https://github.com/gluck/il-repack) (`ILRepack.Lib.MSBuild.Task`) to fold your library project(s) into the plugin DLL at build time. There is then exactly one DLL to deploy and nothing else to manage. This is what the `AutoLoot` plugin does. Add the package reference and a merge target that runs after build but **before** your deploy target, so the copy step ships the already-merged DLL:
+**A. Merge into a single DLL (simplest).** Use [ILRepack](https://github.com/gluck/il-repack) (`ILRepack.Lib.MSBuild.Task`) to fold your library project(s) into the plugin DLL at build time. There is then exactly one DLL to deploy and nothing else to manage. Add the package reference and a merge target that runs after build but **before** your deploy target, so the copy step ships the already-merged DLL:
 
 ```xml
 <ItemGroup>
@@ -108,7 +108,7 @@ The only thing you must get right is **deployment** — your build has to land e
 </Target>
 ```
 
-**Never deploy a host-shared assembly this way.** List only your *own* private DLLs. Copying `OriathHub.dll`, `GameOffsets.dll`, `ImGuiNET`, `Coroutine`, `Newtonsoft.Json`, or `SixLabors.ImageSharp` into your plugin folder makes the loader bind a *second* copy from that folder, and your plugin's types stop being identical to the host's — see [Shared assemblies](#shared-assemblies). Pattern A sidesteps this because ILRepack merges only the assemblies you point it at.
+**Never deploy a host-shared assembly this way.** List only your *own* private DLLs. Copying `ImGui.NET`, `ClickableTransparentOverlay`, `Coroutine`, `Newtonsoft.Json`, or `SixLabors.ImageSharp` into your plugin folder makes the loader bind a *second* copy from that folder, and your plugin's types stop being identical to the host's. `OriathHub.dll` and `GameOffsets.dll` are always taken from the host, so copies of them are dead weight. See [Shared assemblies](#shared-assemblies). Pattern A sidesteps this because ILRepack merges only the assemblies you point it at.
 
 For a release-ZIP plugin, the same rule applies to the zip: include your main DLL plus your private sidecars, and no host-shared assemblies.
 
@@ -116,7 +116,9 @@ For a release-ZIP plugin, the same rule applies to the zip: include your main DL
 
 - The loader scans the `Plugins` folder next to the running `OriathHub.exe`.
 - It searches each non-hidden subfolder for `Plugins/<FolderName>/<FolderName>*.dll`.
-- Your assembly name must start with the folder name, or the plugin will not be found.
+- Your assembly name must start with the folder name, or the plugin will not be found. When several DLLs match, an exact `<FolderName>.dll` is preferred.
+- A newly discovered plugin starts disabled. The user enables it in the Plugins tab.
+- Assemblies are loaded from memory, so `Assembly.Location` is empty. Use `DllDirectory` for paths.
 - A plugin DLL must contain exactly one `sealed PluginBase` subclass.
 - Discovery and instantiation failures are logged through `Log` and the DLL is skipped.
 
@@ -141,11 +143,11 @@ Log.Error($"failed to load texture: {ex}", Name);
 
 ## `DrawUI` runs every rendered frame
 
-`DrawUI()` is called once per rendered frame while the plugin is enabled. Keep it cheap:
+`DrawUI()` is called once per rendered frame while the plugin is enabled, except while the user's *Hide when game is in background* setting hides game visuals. Keep it cheap:
 
 - Check `GameCurrentState` before reading in-game objects.
-- Return early when neither the game nor OriathHub overlay is focused if your visual overlay does not need to draw; use `FocusHelper.IsGameOrOverlayForeground()` for this.
-- Use `FocusHelper.IsGameForeground()` or `Core.Process.Foreground` instead for foreground-only hotkeys, automation gates, and true "hide when game is in the background" settings.
+- Call `TryGetComponent` once per component, entity and frame, and reuse the result. Every call on a valid entity re-reads the component from game memory.
+- Gate hotkeys and automation with `FocusHelper.IsGameForeground()`. `Core.Process.Foreground` is sampled about once per second and can lag.
 - Return early when `GameUi.IsAnyLargePanelOpen` if your world overlay would cover menus.
 - Cache expensive work outside `DrawUI` and update caches on events such as `RemoteEvents.AreaChanged`.
 - If you search the UI tree for a panel with `UiElementTraversal.FindFirst`/`FindAll` (e.g. "is my
@@ -157,11 +159,12 @@ Log.Error($"failed to load texture: {ex}", Name);
 
 ## Releasing resources on disable and reload
 
-A plugin is torn down whenever it is disabled or reloaded. Nothing is cleaned up automatically.
+A plugin is torn down whenever it is disabled or reloaded. The host cancels coroutines started with `StartCoroutine(...)` or passed to `TrackCoroutine(...)`. It cleans up nothing else.
 
-Release everything you allocated in `OnEnable`:
+Release everything else you allocated in `OnEnable`:
 
-- Coroutines: keep the `ActiveCoroutine` returned by `CoroutineHandler.Start(...)` and call `.Cancel()` in `OnDisable`.
+- Coroutines started directly with `CoroutineHandler.Start(...)`: keep the returned `ActiveCoroutine` and call `.Cancel()` in `OnDisable`, or use `StartCoroutine(...)` instead.
+- Leases: dispose every `IDisposable` from an `ImportantUiElements.Request*` method or `Core.Prices.Acquire`.
 - Textures: call `Core.Overlay.RemoveImage(key)` for each texture you loaded.
 - Timers/events: unsubscribe, stop timers, and clear static references.
 - Files/resources: close or dispose file handles and disposable objects.
@@ -204,6 +207,13 @@ The advisories involve TIFF decoding and encoding, ICC colour profiles, and `His
 If your plugin decodes images from the internet or from user-picked files, load them with a decoder configuration limited to the formats you need (for example PNG, JPEG and WebP), so a crafted TIFF is rejected instead of decoded:
 
 ```csharp
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Formats;
+using SixLabors.ImageSharp.Formats.Jpeg;
+using SixLabors.ImageSharp.Formats.Png;
+using SixLabors.ImageSharp.Formats.Webp;
+using SixLabors.ImageSharp.PixelFormats;
+
 var configuration = new Configuration(new PngConfigurationModule(), new JpegConfigurationModule(), new WebpConfigurationModule());
 var options = new DecoderOptions { Configuration = configuration };
 using var image = Image.Load<Rgba32>(options, downloadedBytes);
@@ -237,11 +247,18 @@ would cost the whole host. These read on access instead:
 Read them once and keep the value for the frame rather than calling them inside a loop over entities,
 and prefer `TryGetAreaStat` over `GetAreaStats` when you want one stat.
 
-## Atlas map nodes require an opt-in lease
+## Some UI data requires an opt-in lease
 
-`GameUi.AtlasMapsNodesUiElements` and `GameUi.AtlasMapConnections` are empty by default. The host skips the per-frame atlas node enumeration unless at least one plugin holds a lease.
+The host skips expensive UI reads unless at least one plugin holds a lease for them. Without a lease, these members are empty:
 
-Call `ImportantUiElements.RequestAtlasMapNodes()` in `OnEnable` and dispose the returned `IDisposable` in `OnDisable`. Forgetting to dispose leaves the reference count permanently incremented, so nodes are computed every frame even after the plugin is disabled.
+| Lease | Populates |
+|---|---|
+| `ImportantUiElements.RequestAtlasMapNodes()` | `AtlasMapsNodesUiElements`, `AtlasMapConnections`, `AtlasShips` |
+| `ImportantUiElements.RequestSanctumData()` | `SanctumRoomsByLayer`, `SanctumRoomConnections`, `SanctumCurrentRoom`, `ServerData.SanctumState` |
+| `ImportantUiElements.RequestVisibleStashItems()` | `VisibleStashItems`, `VisibleStashSlots` |
+| `ImportantUiElements.RequestVisibleInventoryItems()` | `VisibleInventoryItems` |
+
+Request the lease in `OnEnable` and dispose the returned `IDisposable` in `OnDisable`. Forgetting to dispose leaves the reference count permanently incremented, so the data is read every frame even after the plugin is disabled.
 
 ```csharp
 private IDisposable? atlasLease;

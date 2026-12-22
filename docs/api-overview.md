@@ -2,6 +2,16 @@
 
 Everything a plugin reads hangs off the static `OriathHub.Core` object. The host runs the memory-reading pipeline and exposes parsed results as managed objects — you read those; you do not write to game memory.
 
+**Contents**
+
+- Game data: [Core entry points](#core-entry-points) · [Process and window state](#process-and-window-state) · [Game state guard](#game-state-guard) · [Area instance](#area-instance) · [World data](#world-data) · [Entity](#entity) · [Components](#components) · [Server data and inventories](#server-data-and-inventories)
+- League content: [Expedition](#expedition) · [Conquerors of Wraeclast](#conquerors-of-wraeclast) · [Sanctum floor map](#sanctum-floor-map)
+- UI and prices: [UI panels](#ui-panels) · [Shared item prices](#shared-item-prices)
+- Host services: [Coroutine events](#coroutine-events) · [Preloaded files](#preloaded-files) · [Drawing](#drawing) · [Logging](#logging) · [Focus helpers](#focus-helpers) · [Input](#input) · [Settings helpers](#settings-helpers) · [Profiling](#profiling)
+- Low level: [Raw memory reads](#raw-memory-reads) · [Custom remote objects](#custom-remote-objects) · [Reading `.dat` tables](#reading-datdatc64-tables-by-name)
+
+A version in brackets, such as *(SDK 0.36.0)*, is the first SDK that has the member.
+
 ---
 
 ## Core entry points
@@ -15,6 +25,7 @@ Everything a plugin reads hangs off the static `OriathHub.Core` object. The host
 | `Core.CurrentAreaLoadedFiles` | `LoadedFiles` | All game files preloaded for the current area. |
 | `Core.Prices` | `PriceService` | Shared, cache-backed item prices. Price against the global `Core.Prices.League`. |
 | `Core.CoroutinesRegistrar` | `List<ActiveCoroutine>` | Host-owned diagnostics list for long-lived coroutines. **Not thread-safe — touch it only from the render thread** (`DrawUI`, coroutines). Prefer `StartCoroutine(...)` on `PluginBase`, which cancels your coroutine automatically on disable/reload/unload. Adding a coroutine here only makes it visible in host diagnostics; you must still keep its handle and cancel it in `OnDisable`. |
+| `Core.IsControllerMode` | `bool` | `true` while the game uses its gamepad UI. Detected every frame. See [Controller mode](#controller-mode). |
 | `Core.GetVersion()` | `string` | OriathHub version string. |
 
 ---
@@ -26,10 +37,10 @@ Everything a plugin reads hangs off the static `OriathHub.Core` object. The host
 | Member | Type | Description |
 |---|---|---|
 | `Pid` | `uint` | Game process ID, or `0` when the game is detached. |
-| `Foreground` | `bool` | `true` when the game window is the foreground window. Use this for gameplay/input/automation gates. |
+| `Foreground` | `bool` | `true` when the game window is the foreground window. Sampled about once per second, so it can lag; use `FocusHelper.IsGameForeground()` to gate hotkeys and automation. |
 | `WindowArea` | `Rectangle` | Game client rectangle in monitor/screen coordinates. |
 
-Use these for window-relative UI decisions, foreground-only hotkeys, and diagnostics. For visual overlays that should stay visible while the OriathHub settings window is focused, use `FocusHelper.IsGameOrOverlayForeground()` instead of `Core.Process.Foreground`. Use the raw read methods in the [Raw memory reads](#raw-memory-reads) section for memory access.
+For focus checks see [Focus helpers](#focus-helpers). For memory access see [Raw memory reads](#raw-memory-reads).
 
 ---
 
@@ -212,7 +223,7 @@ if (entity.TryGetComponent<Render>(out var render))
 | `EntityType` | `EntityTypes` | Broad classification. |
 | `EntitySubtype` | `EntitySubtypes` | Narrower classification. |
 | `EntityState` | `EntityStates` | Current lifecycle state. |
-| `Zones` | `NearbyZones` | Whether the entity is inside the player's inner/outer radius. |
+| `Zones` | `NearbyZones` | Flags: `None`, `InnerCircle`, `OuterCircle`. Whether the entity is inside the player's inner/outer radius; an entity in the inner circle has both flags. |
 | `EntityCustomGroup` | `int` | User-defined group number for POI monsters and special objects. |
 | `CanExplodeOrRemovedFromGame` | `bool` | Host cleanup hint: `true` for entities that can disappear from memory while inside the network bubble. |
 | `ConsecutiveInvalidFrames` | `int` | How many frames in a row this entity has been invalid. |
@@ -267,7 +278,7 @@ Construction reads the component map immediately, so avoid constructing many ins
 | Value | Meaning |
 |---|---|
 | `None` | Normal, active. |
-| `Useless` | Dead, opened, or otherwise no longer relevant. |
+| `Useless` | Dead, opened, or otherwise no longer relevant. The host stops updating the entity for the rest of the area, so skip it. |
 | `MonsterFriendly` | Monster is friendly to the player. |
 | `PinnacleBossHidden` | Pinnacle boss is in its hidden/invulnerable phase. |
 | `PlayerLeader` | This player entity is the designated party leader. |
@@ -282,7 +293,7 @@ if (entity.TryGetComponent<Life>(out var life)) { /* ... */ }
 // the component instance with other readers.
 if (entity.TryGetComponent<Life>(out var uncachedLife, shouldCache: false)) { /* ... */ }
 
-// Grid-space distance between two entities
+// Grid-space distance between two entities; 0 when either has no Render component
 int dist = entity.DistanceFrom(area.Player);  // in grid units
 
 // Check whether a monster was (or currently is) a specific subtype
@@ -404,14 +415,10 @@ controller (and with `Refresh()`).
 | `CanPropagate` | `bool` | Selector mode and area modifiers permit carryover. |
 | `GetPropagationRuneIndexes(recipe)` | `IReadOnlyList<int>` | Distinct rune indexes from that recipe's framed slots. Shorter recipes leave absent slots empty; disabled carryover returns no runes. |
 
-SDK 0.35.0 preserves the original five-argument `RuneForgeState` constructor and deconstruction.
 The locked rune is not necessarily the rune that propagates. Before recipe selection, evaluate the
 candidate recipe's runes at the propagation slots; after selection, honor `SelectedRecipeIndex` even
-when its reward has no market quote. `RuneshapeRewardPanel.TryReadRowRecipe(row, out recipe, out slots)`
-resolves the exact recipe and propagation slots of a reward-list child, independently of its label.
-`RuneshapeRewardPanel.TryGetCurrentRemnantId(out uint entityId)` identifies the open panel's remnant,
-including when several forges offer identical recipes. Match it to `Entity.Id`; do not choose a nearest
-forge by position. All three APIs return `false` when their required UI data is unavailable.
+when its reward has no market quote. To tell which remnant and recipe
+an open reward panel belongs to, see [Rune-forge reward panel](#rune-forge-reward-panel).
 
 ```csharp
 var expedition = area.ServerDataObject.Expedition;
@@ -424,7 +431,7 @@ if (expedition.IsAvailable && expedition.Chains.Count > 0)
              $"({expedition.ExplosionRadius * area.WorldToGridConvertor:0} world), fuse {expedition.FuseLimit}", Name);
 }
 
-// Which tracked entities would an explosive at grid `point` hit?
+// Which tracked entities would an explosive at grid `point` (a StdTuple2D<int>) hit?
 var trackedAddresses = new HashSet<IntPtr>(expedition.TrackedEntities);
 var tracked = area.GetAwakeEntitiesSnapshot().Where(e => trackedAddresses.Contains(e.Address)).ToList();
 var radius = expedition.GetPlacementRadius(point, tracked);
@@ -493,6 +500,10 @@ the rune forge window is closed and while its list has no rows yet.
 |---|---|---|
 | `TryLocate(out IntPtr panel, out IntPtr viewport)` | `static bool` | The panel's children are the reward rows; `viewport` is the scroll area a row has to be clipped against. |
 | `TryReadRowLabel(rowAddress, out string label)` | `static bool` | The row's label, e.g. a reward name and its count. |
+| `TryReadRowRecipe(rowAddress, out ExpeditionRecipe recipe, out IReadOnlyList<int> propagationSlots)` | `static bool` | The exact recipe and propagation slots of a reward row, independent of its label. |
+| `TryGetCurrentRemnantId(out uint entityId)` | `static bool` | `Entity.Id` of the remnant the open panel belongs to. Use it instead of picking the nearest forge, since several forges can offer identical recipes. |
+
+All of them return `false` when the UI data they need is unavailable.
 
 Wrap the returned addresses in your own `UiElementBase` subclass (see
 [Custom remote objects](#custom-remote-objects)) to get each row's position, size and visibility.
@@ -592,10 +603,17 @@ if (Core.Prices.TryGetPrice(in query, Core.Prices.League, out var quote))
     ImGui.Text($"{quote.DisplayName}: {quote.ExaltedValue:0.##} ex");
 ```
 
-`TryGetPrice(Item, …)` is just a convenience wrapper that builds a `PriceQuery` from the item's
-components.
+| `PriceQuery` field | Notes |
+|---|---|
+| `Path` | Base-item metadata path. |
+| `Rarity` / `ArtPath` | Uniques and tower augments are matched by art path, so it is required for them. |
+| `StackCount` | Defaults to `1`. The quote covers the whole stack. |
+| `MaxStackCount` | Defaults to `0`. Used to price shards as a fraction of the full item; when `0`, 20 is assumed. |
 
-### Display currency (SDK 0.29.0 or later)
+`TryGetPrice` returns `false` while the league's catalogue has not loaded and when the item is unknown.
+`TryGetPrice(Item, …)` is a convenience wrapper that builds a `PriceQuery` from the item's components.
+
+### Display currency
 
 Quotes are always in Exalted Orbs. To show them in another currency, store a `PriceUnit` (`Exalted`,
 `Divine`, `Chaos`) in your settings and divide by `GetExaltedRate(unit, league)`, the number of Exalted
@@ -639,6 +657,10 @@ public override void OnEnable(bool isGameOpened) => priceLease = Core.Prices.Acq
 public override void OnDisable() { priceLease?.Dispose(); priceLease = null; }
 ```
 
+`Core.Prices.KnownLeagues` lists the leagues the provider offers. It holds only `Standard` and `Hardcore`
+until `RequestLeagues()` has fetched the real list. Do not call `UseLeague` or `ClearCache`: they change the
+global league and cache for the host and every other plugin.
+
 **`ItemPrice` result:**
 
 | Member | Type | Description |
@@ -664,7 +686,10 @@ data-phase pricing, status display, and drawing from visible cell geometry.
 
 ## Components
 
-Retrieve any component with `TryGetComponent<T>`. Components live in `OriathHub.RemoteObjects.Components`. The call is cheap — the entity caches components after the first access, and a cached component re-reads game memory at most once per frame no matter how many times (or by how many plugins) it is requested. Collections on components (`Actor.ActiveSkills`, `Buffs.StatusEffects`, `Stats.StatsChangedByItems`, …) are replaced with new instances on each update rather than cleared and refilled, so a reference you hold or are enumerating stays a consistent snapshot; request the component again on a later frame to see new data.
+Retrieve any component with `TryGetComponent<T>`. Components live in `OriathHub.RemoteObjects.Components`. The entity caches the component object, but **every call on a valid entity re-reads the component from game memory**. Call it once per component, entity and frame, and pass the result around instead of asking again.
+
+- When the entity is no longer valid (`IsValid` is `false`), the call returns the cached component with its last known values instead of reading memory.
+- Collections on `Actor`, `Buffs` and `Stats` are replaced with new instances on each update rather than cleared and refilled, so a reference you hold or are enumerating stays a consistent snapshot. `Mods` and `ObjectMagicProperties` refill the same lists, but only when the component's address changes.
 
 ```csharp
 using OriathHub.RemoteObjects.Components;
@@ -1332,28 +1357,34 @@ if (entity.TryGetComponent<DiesAfterTime>(out _))
 
 | Member | Type | Description |
 |---|---|---|
-| `IsAnyLargePanelOpen` | `bool` | `true` if any blocking panel is open: left/right side panel, skill tree, checkpoint-travel panel, atlas map, or Esc menu (Esc menu from SDK 0.28.0). Use this to hide world-space overlays while the player is in a menu. |
+| `IsAnyLargePanelOpen` | `bool` | `true` if any blocking panel is open: left/right side panel, skill tree, checkpoint-travel panel, atlas map, or Esc menu. Use this to hide world-space overlays while the player is in a menu. |
 | `IsSkillTreeOpen` | `bool` | `true` if a passive or atlas skill-tree graph view is visible. |
 | `IsPassiveSkillTreeOpen` | `bool` | `true` if the passive skill tree is visible. |
 | `IsAtlasSkillTreeOpen` | `bool` | `true` if the atlas skill tree is visible. |
 | `IsAtlasMapOpen` | `bool` | `true` if the endgame atlas map screen is visible. |
-| `AtlasPanel` | `UiElementBase` | The endgame atlas map panel. Visible only while open; equivalent to `IsAtlasMapOpen` plus the panel's address. Resolved in both KB/M and controller mode. |
+| `AtlasPanel` | `UiElementBase` | The endgame atlas map panel. Visible only while open; equivalent to `IsAtlasMapOpen` plus the panel's address. |
 | `LeftPanel` | `UiElementBase` | The currently open left panel. Visible only while open. |
 | `RightPanel` | `UiElementBase` | The currently open right panel. Visible only while open. |
 | `CheckpointTravelPanel` | `UiElementBase` | The checkpoint-travel screen. Visible only while open. |
-| `EscapeMenu` | `UiElementBase` | The Esc (pause) menu. Visible only while open. Keyboard/mouse mode only (zero address in controller mode). SDK 0.28.0 or later. |
-| `IsEscapeMenuOpen` | `bool` | `true` while the Esc menu is open, which pauses solo play. Use this to detect the pause; `GameCurrentState` stays `InGameState`. Always `false` in controller mode. SDK 0.28.0 or later. |
-| `WorldMapPanel` | `UiElementBase` | Deprecated compatibility alias for `CheckpointTravelPanel`. Existing plugins continue to work; use `CheckpointTravelPanel` in new code. |
+| `EscapeMenu` | `UiElementBase` | The Esc (pause) menu. Visible only while open. (SDK 0.28.0) |
+| `IsEscapeMenuOpen` | `bool` | `true` while the Esc menu is open, which pauses solo play. Use this to detect the pause; `GameCurrentState` stays `InGameState`. (SDK 0.28.0) |
+| `WorldMapPanel` | `UiElementBase` | `[Obsolete]` alias of `CheckpointTravelPanel`. |
 | `LargeMap` | `LargeMapUiElement` | The in-area large map. |
 | `MiniMap` | `MapUiElement` | The minimap. |
 | `ChatParent` | `ChatParentUiElement` | The chat UI element. |
 | `AtlasMapsNodesUiElements` | `List<AtlasMapsNodeUiElement>` | Atlas map node controls currently present on the endgame atlas map screen. **Only populated while a lease from `ImportantUiElements.RequestAtlasMapNodes()` is held** — see below. Each node exposes UI-element basics plus map name/id, description, biome id, raw status flags, derived status state, completion, and current runnable state. |
 | `AtlasMapConnections` | `IReadOnlyList<AtlasMapNodeConnection>` | Connections (edges) between revealed atlas map nodes on the endgame atlas map. Each entry exposes `From` and `To` (`AtlasMapsNodeUiElement`); draw a routing line between `From.Position` and `To.Position`. Edges are deduplicated (one per undirected pair) and only include endpoints that have an on-screen control — connections involving fogged/unrevealed nodes are omitted. **Only populated while a lease from `ImportantUiElements.RequestAtlasMapNodes()` is held.** Enumerate during `DrawUI`, do not mutate or cache across frames. |
-| `SanctumFloorWindow` | `UiElementBase` | The Sanctum floor map window. Visible only while open. Keyboard/mouse mode only (zero address in controller mode). |
+| `AtlasShips` | `IReadOnlyList<AtlasShipUiElement>` | Ships on the endgame atlas map (SDK 0.36.0): the buttons that use a logbook to reveal an ocean region. Includes ships the game currently hides, so check `IsVisible` before drawing on one. **Only populated while a lease from `ImportantUiElements.RequestAtlasMapNodes()` is held.** Enumerate during `DrawUI`, do not cache across frames. |
+| `SanctumFloorWindow` | `UiElementBase` | The Sanctum floor map window. Visible only while open. |
 | `IsSanctumFloorWindowOpen` | `bool` | `true` while the Sanctum floor map is open. |
 | `SanctumRoomsByLayer` | `IReadOnlyList<IReadOnlyList<SanctumRoomUiElement>>` | Sanctum rooms grouped by layer, indexed `[layer][room]` (matches each room's `Layer`/`RoomIndex`). **Only populated while the floor map is open and a lease from `ImportantUiElements.RequestSanctumData()` is held** — see [Sanctum floor map](#sanctum-floor-map). |
 | `SanctumRoomConnections` | `IReadOnlyList<SanctumRoomConnection>` | Connections between Sanctum rooms, each with `From`, `To` (next layer) and `State`. Same availability as `SanctumRoomsByLayer`. |
 | `SanctumCurrentRoom` | `SanctumRoomUiElement` | The player's current Sanctum room (deepest room on the taken path), or `null` when unknown. Same availability as `SanctumRoomsByLayer`. |
+| `VisibleStashItems` | `IReadOnlyList<VisibleStashItem>` | Occupied cells of the open stash tab. **Requires a lease** — see [Visible stash and inventory cells](#visible-stash-and-inventory-cells). |
+| `VisibleStashSlots` | `IReadOnlyList<VisibleStashSlot>` | Item slots of the open special stash tab, including empty ones. Same lease as `VisibleStashItems`. (SDK 0.34.0) |
+| `VisibleInventoryItems` | `IReadOnlyList<VisibleStashItem>` | Occupied cells of the open main inventory grid. **Requires its own lease.** |
+
+Everything in this table except the two maps is resolved in keyboard/mouse mode only; see [Controller mode](#controller-mode).
 
 **`UiElementBase` common members:**
 
@@ -1408,7 +1439,13 @@ var visibleLargeChild = UiElementTraversal.FindFirst(
     maxDepth: 4);
 ```
 
-Traversal uses the currently materialized child collection. For stable trees, the host refresh is enough.
+| Method | Returns |
+|---|---|
+| `FindFirst(root, predicate, maxDepth = 8, includeRoot = true)` | The first match in breadth-first order, or `null`. |
+| `FindAll(root, predicate, maxDepth = 8, includeRoot = true)` | Every match, lazily. |
+| `BreadthFirst(root, maxDepth = 8, includeRoot = true)` | Every element with its depth (`Element`, `Depth`), lazily. |
+
+A target deeper than `maxDepth` levels is not found. Traversal uses the currently materialized child collection. For stable trees, the host refresh is enough.
 For a plugin-owned dynamic tree, call `element.Refresh(reloadChildren: true)` before traversing when the UI
 can replace child pointers without reallocating the vector. Do not force-reload large trees unless needed.
 
@@ -1508,6 +1545,13 @@ for (var i = 0; i < panel.TotalChildrens; i++)
 | `AtlasMapsNodeUiElement.PlayerHideoutOwner` | `string` | Account name of the player who submitted the hideout, such as `Name#1234`. Empty on other nodes. |
 | `AtlasMapsNodeUiElement.PlayerHideoutModifier` | `string` | Modifier the hideout applies to 3 to 5 nearby maps, such as `Powerful Map Boss Modifiers (3 to 5 Maps)`, with game text tags removed. Set on the hideout node and on each map it modifies; empty otherwise. |
 | `AtlasMapsNodeUiElement.PlayerHideoutReward` | `string` | Reward for completing all the maps the hideout modifies, such as `20x Orb of Alchemy`. Set on the hideout node and on each map it modifies; empty otherwise. |
+| `AtlasMapsNodeUiElement.GridPosition` | `StdTuple2D<int>` | Cell of the node on the atlas grid (SDK 0.36.0). |
+| `AtlasMapsNodeUiElement.IsOceanRevealed` | `bool` | Whether an ocean map has been revealed (SDK 0.36.0). Only meaningful for maps in a region that has a ship; see **Atlas ships** below. |
+| `AtlasMapsNodeUiElement.Rumour` | `string` | Rumour text of an island that a logbook can reveal, in the game's language (SDK 0.36.0). Empty on every other map, so a non-empty rumour identifies an island. |
+| `AtlasMapsNodeUiElement.IsRecruitmentOutpost` | `bool` | `true` when the node is a Conquerors recruitment outpost. |
+| `AtlasMapsNodeUiElement.RecruitableUnit` | `ConquerorsTroopType` | The unit the outpost offers, read without opening a tooltip. `null` on other nodes and while the offer is unavailable. Use `Name` for display and `Id` to tell apart variants that share a name. |
+| `AtlasShipUiElement.RegionX` / `RegionY` | `int` | The atlas region the ship reveals. |
+| `AtlasShipUiElement.GridPosition` | `StdTuple2D<int>` | Cell of the map the ship sits on. |
 
 `EndgameMapBiomeId` maps to the `_rid` field in `EndgameMapBiomes.dat`:
 
@@ -1533,35 +1577,49 @@ The maps it modifies have `IsPlayerHideout == false` but carry the same `PlayerH
 the atlas is open, and the host refreshes these properties every frame. `MapName` on a hideout node may be empty
 or a hideout area name, so do not rely on it to find hideouts.
 
+**Atlas ships** (SDK 0.36.0 or later). An atlas region is 16x16 grid cells. A map belongs to a ship's region when
+both coordinates of its `GridPosition` divided by 16 and rounded down equal `RegionX` and `RegionY`. Cells can be
+negative, so use `>> 4` rather than `/ 16`, which rounds toward zero. A region has up to four ships, one per side,
+and they all reveal the same maps. A revealed region has no ships.
+The game does not move a ship while it hides it, so `Position` is only right while `IsVisible` is `true`. A ship
+stands centred above the map at its `GridPosition`; use that map's position to mark a hidden one.
+
+```csharp
+foreach (var ship in gameUi.AtlasShips)
+{
+    if (!ship.IsVisible)
+        continue;
+
+    var hidden = 0;
+    foreach (var node in gameUi.AtlasMapsNodesUiElements)
+    {
+        if (node.GridPosition.X >> 4 == ship.RegionX &&
+            node.GridPosition.Y >> 4 == ship.RegionY &&
+            !node.IsOceanRevealed)
+        {
+            hidden++;
+        }
+    }
+
+    ImGui.GetForegroundDrawList().AddText(ship.Position, 0xFFFFFFFF, $"{hidden} hidden maps");
+}
+```
+
 Use `IsSkillTreeOpen` when a plugin only needs to know that either tree is open. Use
 `IsPassiveSkillTreeOpen` or `IsAtlasSkillTreeOpen` when passive and atlas behavior should differ.
 
-`AtlasMapsNodesUiElements` and `AtlasMapConnections` are **opt-in**: the host skips atlas node enumeration
+`AtlasMapsNodesUiElements`, `AtlasMapConnections` and `AtlasShips` are **opt-in**: the host skips atlas node enumeration
 by default and only computes it while at least one lease is active. Call
 `ImportantUiElements.RequestAtlasMapNodes()` in `OnEnable` and dispose the returned lease in `OnDisable`.
-Multiple plugins can each hold their own lease — the host uses a reference count internally.
-
-```csharp
-private IDisposable? atlasLease;
-
-public override void OnEnable(bool isGameOpened)
-{
-    this.atlasLease = ImportantUiElements.RequestAtlasMapNodes();
-}
-
-public override void OnDisable()
-{
-    this.atlasLease?.Dispose();
-    this.atlasLease = null;
-}
-```
+Multiple plugins can each hold their own lease — the host uses a reference count internally. The four leases and
+the request/dispose pattern are in [Gotchas](gotchas.md#some-ui-data-requires-an-opt-in-lease).
 
 ### Sanctum floor map
 
 Sanctum data is **opt-in** like atlas nodes: hold a lease from `ImportantUiElements.RequestSanctumData()` while
 the plugin is enabled. The lease enables `SanctumRoomsByLayer`, `SanctumRoomConnections`, `SanctumCurrentRoom`
 (while the floor map is open, updated every frame) and `ServerData.SanctumState` (any time in the Sanctum,
-refreshed about 5 times a second). The floor map is resolved in keyboard/mouse mode only.
+refreshed about 5 times a second).
 
 The game re-creates room elements whenever the floor state changes (for example after entering a room), so
 read the lists fresh each frame and do not keep room references.
@@ -1636,19 +1694,7 @@ public override void DrawUI()
 }
 ```
 
-```csharp
-public override void DrawUI()
-{
-    if (Core.States.GameCurrentState != GameStateTypes.InGameState)
-        return;
-
-    // Hide world overlay while player is in any menu
-    if (Core.States.InGameStateObject.GameUi.IsAnyLargePanelOpen)
-        return;
-
-    // ... draw overlay ...
-}
-```
+### Working with UI elements
 
 **Common UI element traversal:**
 
@@ -1856,24 +1902,29 @@ public override void DrawUI()
 }
 ```
 
-Visible stash occupancy is opt-in. `RequestVisibleStashItems()` populates `VisibleStashItems` with the
-cell element, inventory identity, and authoritative `InventoryEntry`. Normal grids and special/folder
-subtabs are resolved by the host. Draw using each cell's own `Position` and `Size`.
+### Visible stash and inventory cells
 
-SDK 0.34.0 also exposes `VisibleStashSlots` under the same lease. This contains the visible
-special-tab controls even when empty. Each `VisibleStashSlot` has its `Inventory`, `Element`, full
-logical rectangle (`X`, `Y`, `Width`, `Height`), `IsAvailable`, and nullable `Entry`. Check
-`IsAvailable` first: false means the inventory read is incomplete or unresolved, not empty.
-When true, a null `Entry` means empty. The control can be larger than its item, as with the currency
-tab's 2-by-4 crafting slot holding a 2-by-1 belt. Normal grids still use `VisibleStashItems`.
+Stash and inventory cells are opt-in. Hold a lease while the plugin is enabled and draw using each cell's own
+`Element.Position` and `Element.Size`. Both leases are reference-counted; request only the ones you need.
+
+| Lease | Populates |
+|---|---|
+| `ImportantUiElements.RequestVisibleStashItems()` | `VisibleStashItems` and `VisibleStashSlots`. Normal grids and special/folder subtabs are resolved by the host. |
+| `ImportantUiElements.RequestVisibleInventoryItems()` | `VisibleInventoryItems`: the main inventory grid only, without equipment slots. |
+
+**`VisibleStashItem`:** `Inventory` (`InventoryName`), `Element` (`UiElementBase`, the cell) and `Entry`
+(`InventoryEntry`, the item with its `X`, `Y`, `Width` and `Height`).
+
+**`VisibleStashSlot`:** `Inventory`, `Element`, the slot's logical rectangle (`X`, `Y`, `Width`, `Height`),
+`IsAvailable` and a nullable `Entry`. Check `IsAvailable` first: `false` means the inventory read is incomplete
+or unresolved, not that the slot is empty. When it is `true`, a `null` `Entry` means empty. A slot can be larger
+than its item, as with the currency tab's 2-by-4 crafting slot holding a 2-by-1 belt. Normal grids have no
+slots; use `VisibleStashItems` for them.
 
 ```csharp
 private IDisposable? stashLease;
 
-public override void OnEnable(bool isGameOpened)
-{
-    stashLease = ImportantUiElements.RequestVisibleStashItems();
-}
+public override void OnEnable(bool isGameOpened) => stashLease = ImportantUiElements.RequestVisibleStashItems();
 
 public override void OnDisable()
 {
@@ -1881,41 +1932,24 @@ public override void OnDisable()
     stashLease = null;
 }
 
-foreach (var cell in Core.States.InGameStateObject.GameUi.VisibleStashItems)
-    ImGui.GetBackgroundDrawList().AddRect(cell.Element.Position,
-        cell.Element.Position + cell.Element.Size, 0xFFFFFFFF);
+public override void DrawUI()
+{
+    if (Core.States.GameCurrentState != GameStateTypes.InGameState)
+        return;
+
+    foreach (var cell in Core.States.InGameStateObject.GameUi.VisibleStashItems)
+        ImGui.GetBackgroundDrawList().AddRect(cell.Element.Position,
+            cell.Element.Position + cell.Element.Size, 0xFFFFFFFF);
+}
 ```
 
-The player's main inventory panel (right side) works the same way and shares the `VisibleStashItem`
-shape. `RequestVisibleInventoryItems()` populates `VisibleInventoryItems` with the occupied cells in
-the main inventory grid; equipment slots are filtered out. Both leases are reference-counted, so request
-each one your plugin needs in `OnEnable` and dispose them in `OnDisable`.
+### Controller mode
 
-```csharp
-private IDisposable? inventoryLease;
-
-public override void OnEnable(bool isGameOpened)
-{
-    inventoryLease = ImportantUiElements.RequestVisibleInventoryItems();
-}
-
-public override void OnDisable()
-{
-    inventoryLease?.Dispose();
-    inventoryLease = null;
-}
-
-foreach (var cell in Core.States.InGameStateObject.GameUi.VisibleInventoryItems)
-    ImGui.GetBackgroundDrawList().AddRect(cell.Element.Position,
-        cell.Element.Position + cell.Element.Size, 0xFFFFFFFF);
-```
-
-> **Controller mode:** The host resolves the shared UI objects — side panels (`LeftPanel`/`RightPanel`),
-> visible stash/inventory cells, the atlas map, skill trees, and area maps — transparently in gamepad mode
-> too (panel resolution is gated behind the user's *Controller support* toggle). Plugins consume the same
-> `RemoteObjects` regardless of input mode, so most need no controller-specific code. To branch explicitly,
-> read the read-only `Core.IsControllerMode` (reflects the user's controller-mode setting, not a live input
-> state). `IsAnyLargePanelOpen` already accounts for gamepad menus, so overlay-hiding works in both modes.
+The host detects the game's gamepad UI every frame and reports it as `Core.IsControllerMode`. **Reading the
+gamepad UI is not supported yet.** While it is active, the side panels, checkpoint travel, Esc menu, chat,
+skill trees, atlas, Sanctum map and visible stash/inventory cells stay empty or hidden. This also means
+`IsAnyLargePanelOpen` stays `false`, so it cannot hide your overlay behind an open menu. `LargeMap` and
+`MiniMap` are read but unverified. Entities, components, server inventories and world data do not depend on the UI mode.
 
 ---
 
@@ -1933,7 +1967,7 @@ Subscribe in a coroutine started from `OnEnable`. Start it with `StartCoroutine(
 | `OriathEvents.PerFrameDataUpdate` | `OriathEvents` | Once per frame, before rendering. Wait on this to refresh your own data ahead of `DrawUI`. |
 | `OriathEvents.PostPerFrameDataUpdate` | `OriathEvents` | After `PerFrameDataUpdate`, as close to render as possible — for the freshest reads. |
 
-> For most per-frame work you don't need these: `DrawUI` runs every rendered frame and the host's parsed data (entities, player, deltas) is already refreshed by the time it's called. Use `PerFrameDataUpdate`/`PostPerFrameDataUpdate` only when you must do data work in a coroutine *before* drawing (e.g. to feed another coroutine).
+> For most per-frame work you don't need these: `DrawUI` runs while the overlay renders and the host's parsed data (entities, player, deltas) is already refreshed by the time it's called. Use `PerFrameDataUpdate`/`PostPerFrameDataUpdate` only when you must do data work in a coroutine *before* drawing (e.g. to feed another coroutine).
 
 ```csharp
 using Coroutine;
@@ -1981,12 +2015,7 @@ bool isDelirium = Core.CurrentAreaLoadedFiles.PathNames
 
 `DrawUI()` runs inside an ImGui frame — use `ImGuiNET` directly.
 
-Visual overlays should usually keep drawing while either the game window or the OriathHub overlay/settings window is focused, so users can preview setting changes live. Gate those overlays with `OriathHub.Utils.FocusHelper.IsGameOrOverlayForeground()`. Use `OriathHub.Utils.FocusHelper.IsGameForeground()` or `Core.Process.Foreground` for gameplay hotkeys, automation logic, and settings that must only consider the game window itself.
-
 ```csharp
-if (!FocusHelper.IsGameOrOverlayForeground())
-    return;
-
 // ImGui window
 ImGui.SetNextWindowBgAlpha(0.7f);
 if (ImGui.Begin("My Plugin"))
@@ -2039,7 +2068,7 @@ Core.Overlay.RemoveImage("my-generated-texture");
 
 ## Logging
 
-Use `OriathHub.Utils.Log` — the console is absent in Release builds, but `Log` writes to `oriathhub.log` next to the executable.
+Use `OriathHub.Utils.Log` — the console is absent in Release builds, but `Log` writes to `oriathhub.log` next to the executable. It is safe to call from any thread, collapses consecutive duplicate messages, and moves the file to `oriathhub.log.old` at 5 MB.
 
 ```csharp
 using OriathHub.Utils;
@@ -2065,11 +2094,15 @@ Vector2 p = MathHelper.Lerp(vecA, vecB, t);           // interpolated Vector2
 ```csharp
 using OriathHub.Utils;
 
-// True while either the game window or OriathHub overlay/settings window is focused.
-bool canPreviewVisualOverlay = FocusHelper.IsGameOrOverlayForeground();
+bool gameFocused      = FocusHelper.IsGameForeground();
+bool gameOrHubFocused = FocusHelper.IsGameOrOverlayForeground();
 ```
 
-Use `FocusHelper.IsGameOrOverlayForeground()` for visual drawing that should remain visible while users edit plugin settings. Use `Core.Process.Foreground` for foreground-only hotkeys, gameplay actions, and automation safety gates.
+| Method | Use for |
+|---|---|
+| `IsGameForeground()` | Hotkeys, gameplay actions and automation safety gates. Checked live on each call, unlike `Core.Process.Foreground`. |
+| `IsGameOrOverlayForeground()` | Overlays that should hide in the background but stay visible while the user edits settings, so changes can be previewed live. |
+| `ShouldDrawGameOverlayVisuals()` | The host's own gate: `false` only when the user turned on *Hide when game is in background* and neither window is focused. The host applies it before calling `DrawUI`, so you need it only when drawing from a coroutine. |
 
 ---
 
@@ -2083,11 +2116,11 @@ using OriathHub.Utils;
 
 private bool f5WasDown;
 
-if (HotkeyHelper.IsPressedOnce(VK.F5, ref f5WasDown))
+if (FocusHelper.IsGameForeground() && HotkeyHelper.IsPressedOnce(VK.F5, ref f5WasDown))
     settings.Show = !settings.Show;
 ```
 
-Use `HotkeyHelper.IsPressedOnce` for toggles and other one-shot actions. Use `HotkeyHelper.IsPressed` only for behavior that should intentionally continue while the key is held.
+Use `HotkeyHelper.IsPressedOnce` for toggles and other one-shot actions. Use `HotkeyHelper.IsPressed` only for behavior that should intentionally continue while the key is held, or `IsPressedAndNotTimeout(key, timeout = 100)` to repeat at most once per `timeout` milliseconds. None of them checks focus, so add your own gate as above.
 
 **Sending key-up messages** — available through `OriathHub.Utils.MiscHelper`, but use it only for plugins whose explicit purpose is automation:
 
@@ -2110,8 +2143,12 @@ ImGui.GetIO().MousePos
 **Configurable hotkey** — store a `VK` in settings and render a picker in `DrawSettings`:
 
 ```csharp
-ImGuiHelper.NonContinuousEnumComboBox("Hotkey", ref settings.Hotkey);
+public VK Hotkey;   // a settings field; default(VK) means "no hotkey"
+
+ImGuiHelper.HotkeyComboBox("Hotkey", ref settings.Hotkey);   // offers None and a clear action
 ```
+
+`HotkeyHelper.IsUnset(key)` tells whether a hotkey is assigned, and `HotkeyHelper.DisplayName(key)` returns its label.
 
 ---
 
@@ -2120,19 +2157,21 @@ ImGuiHelper.NonContinuousEnumComboBox("Hotkey", ref settings.Hotkey);
 `OriathHub.Utils.ImGuiHelper` also provides:
 
 ```csharp
-// Packed ABGR color helpers
+// Packed ABGR color helper
 uint green = ImGuiHelper.Color(0, 255, 0, 255);
-Vector4 color = ImGuiHelper.Color(green);
 
 // Foreground rectangle and world-space text helpers
 ImGuiHelper.DrawRect(position, size, 255, 255, 0);
 ImGuiHelper.DrawText(worldPosition, "Label");
 
-// Enum combo-box (continuous stepping — every frame while held)
+// Enum combo-box; returns true when the user picks a value
 ImGuiHelper.EnumComboBox("Mode", ref settings.Mode);
 
-// Enum combo-box (non-continuous — fires once per key press)
-ImGuiHelper.NonContinuousEnumComboBox("Hotkey", ref settings.Hotkey);
+// The same for enums whose values have gaps or duplicates; items show as "value:name"
+ImGuiHelper.NonContinuousEnumComboBox("Animation", ref settings.Animation);
+
+// Combo-box over any list
+ImGuiHelper.IEnumerableComboBox("League", Core.Prices.KnownLeagues, ref settings.League);
 
 // Tooltip on the previous widget
 ImGuiHelper.ToolTip("This is what the setting does.");
@@ -2141,12 +2180,28 @@ ImGuiHelper.ToolTip("This is what the setting does.");
 ImGuiHelper.HelpInline("Shown when hovering the (?) marker.");
 ImGuiHelper.Info("Disabled informational text.");
 
+// Collapsible section; call TreePop only when it returns true
+if (ImGuiHelper.SectionHeader("Colors", defaultOpen: true))
+{
+    ImGui.TextColored(ImGuiHelper.WarningTextColor(), "Warning text in the theme's color.");
+    ImGui.TreePop();
+}
+
+// Titled card around a group of controls
+using (new ImGuiHelper.CardScope("Appearance"))
+    ImGui.Checkbox("Show", ref settings.Show);
+
+// Text that copies to the clipboard when clicked
+ImGuiHelper.DisplayTextAndCopyOnClick("Copy path", entity.Path);
+
 // UI scale: convert a size designed at 100% to the user's current UI scale
 ImGui.SetNextItemWidth(ImGuiHelper.Scaled(150f));
 ImGui.Button("Apply", ImGuiHelper.Scaled(new Vector2(90, 22)));
 ```
 
 Wrap every hard-coded pixel size in your windows (widths, button sizes, child heights) in `ImGuiHelper.Scaled`, so your UI grows with the host's UI-scale setting instead of looking cramped at high scales. Sizes that come from the font or the ImGui style are already scaled. Do not use it for world-space or map-space drawing.
+
+To unpack a color, use `ImGui.ColorConvertU32ToFloat4(color)`. `ImGuiHelper.Color(uint)` reads the value as ARGB (`0xAARRGGBB`), so it swaps red and blue on a color packed for ImGui.
 
 `OriathHub.Utils.JsonHelper`:
 
@@ -2156,6 +2211,19 @@ settings = JsonHelper.CreateOrLoadJsonFile<MySettings>(new FileInfo(path));
 
 // Save settings
 JsonHelper.SaveToFile(settings, new FileInfo(path));
+```
+
+---
+
+## Profiling
+
+The host already times each plugin's `DrawUI` in its Performance Profiler window. To time a section of your own, wrap it with `PerformanceProfiler.Profile` (namespace `OriathHub.Ui`). It returns `null` and records nothing while the window is hidden, so it is cheap to leave in.
+
+```csharp
+using (PerformanceProfiler.Profile(Name, "BuildPath"))
+{
+    // measured work
+}
 ```
 
 ---
@@ -2242,7 +2310,7 @@ private CustomTrackedObject? tracked;
 public override void OnEnable(bool isGameOpened)
 {
     tracked = new CustomTrackedObject(IntPtr.Zero);
-    refreshCoroutine = CoroutineHandler.Start(RefreshCustomData(), "MyPlugin.CustomData");
+    refreshCoroutine = StartCoroutine(RefreshCustomData(), "MyPlugin.CustomData");
 }
 
 public override void OnDisable()
@@ -2304,18 +2372,18 @@ if (DatFileReader.TryGetDatTable("Data/Balance/EndgameMapBiomes.dat", out var ta
 }
 ```
 
-`DatTable` exposes `RowsBegin`/`RowsEnd`, `IsValid`, `ByteLength`, `RowCount(rowSize)`, `Row(index, rowSize)` and `TryGetRowIndex(rowAddress, rowSize, out int)` (the inverse of `Row`, which also rejects an address belonging to another table). Row size and column offsets are table-specific and are not shipped in the SDK (its `GameOffsets` contains only `Natives`) — define them in your plugin and expect to update them when the game patches. Returns `false` until the game is attached and the file is loaded.
+`DatTable` exposes `RowsBegin`/`RowsEnd`, `IsValid`, `ByteLength`, `RowCount(rowSize)`, `Row(index, rowSize)` and `TryGetRowIndex(rowAddress, rowSize, out int)` (the inverse of `Row`, which also rejects an address belonging to another table). Row size and column offsets are table-specific and are not shipped in the SDK (its `GameOffsets` contains only `Natives`) — define them in your plugin and expect to update them when the game patches. `TryGetDatTable` returns `false` until the game is attached and the file is loaded. It walks the File Root on every call, so resolve a table once and read what you need from it rather than calling it every frame. A `DatTable` is valid for the current area only: drop it on `RemoteEvents.AreaChanged`.
 
 When one table's column points at rows of another, two helpers save you the plumbing:
 
 - `DatFileReader.TryGetRowIndex(filePath, rowAddress, rowSize, out int index)` resolves a row address to its index in the named table, keeping the resolved table so repeated calls do not re-walk the File Root. It fails when the file is not loaded in the current area, which is worth reporting separately from an address that is simply not a row of that table.
-- `DatFileReader.ReadForeignRows(arrayAddress, count)` reads the row addresses out of a parsed foreign-row array - the layout such a column has in memory.
+- `DatFileReader.ReadForeignRows(arrayAddress, count)` reads the row addresses out of a parsed foreign-row array - the layout such a column has in memory. It returns an empty array when `count` is above 256.
 
-The host clears both this cache and the parsed tables below on every area change.
+The host clears the `TryGetRowIndex` cache and `ExpeditionRecipes` on every area change. The other readers below keep their parsed data until the game closes.
 
 Convenience readers:
 
-- `BaseItemTypes.TryGet(metadataPath, out BaseItemType itemType)` resolves an entity/item metadata path to `MetadataPath`, localized `Name`, and normalized `ClassName`. The table is cached by the host and cleared when the game closes.
+- `BaseItemTypes.TryGet(metadataPath, out BaseItemType itemType)` resolves an entity/item metadata path to `MetadataPath`, localized `Name`, and normalized `ClassName`.
 - `BaseItemTypes.TryGetByRow(rowAddress, out BaseItemType itemType)` does the same for a row another table points at, and additionally fills `ArtPath` (the item's visual asset path, which tells visually distinct variants apart - `PriceQuery.ArtPath` wants it). `ArtPath` is empty on values that came from `TryGet`. It succeeds whenever the row names a metadata path; `Name` and `ClassName` come back empty when the cached table does not know that path, so you still get something priceable.
 - `ExpeditionRecipes` parses the Expedition rune-forge tables; see [Expedition recipes](#expedition-recipes).
 - `EndgameMapBiomes.TryGetNames(out IReadOnlyList<string> names)` returns biome display names indexed by biome id (the `AtlasMapsNodeUiElement.EndgameMapBiomeId`), cached.

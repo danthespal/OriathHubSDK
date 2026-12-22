@@ -17,10 +17,10 @@ Every plugin derives from `OriathHub.Plugin.PluginBase`. The host (`PluginManage
 | `DrawSettings()` | Each frame while the Settings tab is active | Render the everyday ImGui controls for your plugin — the settings users interact with most. |
 | `DrawAdvancedSettings()` | Each frame while the Advanced tab is active | Optional (`virtual`, default empty). Override to expose power-user or technical controls in a separate tab. The Advanced tab is hidden automatically when not overridden. |
 | `GetSearchableSettings()` | Each frame while the settings search box has text | Optional (`virtual`, default none). Override to make your options findable from the settings window's search box. See [Making settings searchable](#making-settings-searchable). |
-| `DrawUI()` | Every rendered frame while enabled | Draw overlays and plugin windows. Keep it cheap and bail out early when there is nothing to draw. |
-| `SaveSettings()` | When the host raises its save event, only while enabled | Persist settings to disk. This happens when the settings window is closed, **Save Settings Now** is clicked, or the overlay shuts down cleanly. |
+| `DrawUI()` | Every rendered frame while enabled | Draw overlays and plugin windows. Keep it cheap and bail out early when there is nothing to draw. Not called while the host hides game visuals (see below). |
+| `SaveSettings()` | When the host raises its save event, only while enabled | Persist settings to disk. This happens when the user hides the settings window with its hotkey and when the overlay shuts down cleanly. It does not happen on disable or reload. |
 
-For visual overlays, prefer `FocusHelper.IsGameOrOverlayForeground()` over `Core.Process.Foreground` when deciding whether to draw. That lets users focus the OriathHub settings window and still preview changes such as colors, sizes, and border thickness live over the game. Use `FocusHelper.IsGameForeground()` or `Core.Process.Foreground` for hotkeys, automation logic, and true "hide when game is in the background" settings.
+The user can turn on *Hide when game is in background* in the host settings. While it is on and neither the game nor OriathHub is focused, the host does not call `DrawUI()` at all, so do not put work there that must keep running in the background; use a coroutine. The setting is off by default. See [Focus helpers](api-overview.md#focus-helpers) for the checks to use in your own code.
 
 ## Settings tabs
 
@@ -113,7 +113,9 @@ public override void SaveSettings()
 }
 ```
 
-`SaveSettings()` is called only while your plugin is enabled, so a disabled plugin will not overwrite a user's config with defaults.
+`SaveSettings()` is called only while your plugin is enabled, so a disabled plugin will not overwrite a user's config with defaults. The host does not call it when the plugin is disabled or reloaded: settings changed since the last save are lost unless you also save in `OnDisable`.
+
+`CreateOrLoadJsonFile` creates the folder and a file with defaults when none exists. If the file cannot be parsed, it is renamed to `*.corrupt-<timestamp>` and defaults are used. `SaveToFile` writes atomically but does not create the folder.
 
 ## Coroutines and events
 

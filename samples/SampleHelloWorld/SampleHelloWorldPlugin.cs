@@ -82,8 +82,8 @@ namespace OriathHub.Plugins.SampleHelloWorld
 
         /// <summary>
         ///     Drives <see cref="playerProbe"/> from the per-frame data phase. This is the correct
-        ///     place to assign an address and trigger a memory read: it runs before drawing, on the
-        ///     same schedule the host uses for its own objects, so it never races a render-thread read.
+        ///     place to assign an address and trigger a memory read: it runs on the render thread before
+        ///     drawing, on the same schedule the host uses for its own objects.
         /// </summary>
         private IEnumerator<Wait> RefreshPlayerProbe()
         {
@@ -124,7 +124,7 @@ namespace OriathHub.Plugins.SampleHelloWorld
         /// <inheritdoc/>
         public override void DrawUI()
         {
-            if (HotkeyHelper.IsPressedOnce(VK.F5, ref this.toggleHotkeyDown))
+            if (FocusHelper.IsGameOrOverlayForeground() && HotkeyHelper.IsPressedOnce(VK.F5, ref this.toggleHotkeyDown))
             {
                 settings.Show = !settings.Show;
             }
@@ -152,7 +152,7 @@ namespace OriathHub.Plugins.SampleHelloWorld
                         ImGui.Text($"Player HP: {life.Health.Current} ({life.Health.CurrentInPercent():0}%)");
                     }
 
-                    // Already refreshed off the render thread by PlayerProbe (see RefreshPlayerProbe);
+                    // Already refreshed before drawing by PlayerProbe (see RefreshPlayerProbe);
                     // here we only read the cached value, so no memory read happens while drawing.
                     ImGui.Text($"Player base[0]: 0x{(playerProbe?.BasePointer ?? 0):X}");
                 }
