@@ -388,6 +388,8 @@ server data (~5x/sec).
 | `GetExplosionRadius(int extra)` | `int` | The radius for extra modifier points; `ExplosionRadius` is this with `0`. |
 | `ClientExpedition.GetEntityBlastRadius(entity, explosionRadius)` | `static int` | The radius an explosion uses against one entity: plus the entity's `Positioned.ExplosionRadiusBonus` when the game can detonate it. |
 | `ClientExpedition.IsInBlast(entity, point, explosionRadius)` | `static bool` | Whether an explosive at grid `point` hits `entity`, by the game's own test (whole-unit grid, squared distance). |
+| `ClientExpedition.BlockedSpacingSquared` | `static int` | The game refuses an explosive whose squared grid distance to any placed one, of any chain, is this or less (SDK 0.37.0). |
+| `ClientExpedition.IsOilDerrick(entity)` | `static bool` | Whether an entity is an oil derrick, the target that widens an explosion on the treasure variant (SDK 0.37.0). |
 | `GetPlacementRadius(point, trackedEntities)` | `int` | The radius an explosive placed at `point` would get. Differs from `ExplosionRadius` only on the treasure variant, where each target it would be the first to cover adds to it. Pass the entities behind `TrackedEntities`. |
 
 Stat ids and base values are read from the game's own code at each patch, so these stay right
@@ -414,6 +416,8 @@ controller (and with `Refresh()`).
 | `PropagationSlotIndexes` | `IReadOnlyList<int>` | Zero-based gold-framed slots; independent of the locked slot and possibly more than one. |
 | `CanPropagate` | `bool` | Selector mode and area modifiers permit carryover. |
 | `GetPropagationRuneIndexes(recipe)` | `IReadOnlyList<int>` | Distinct rune indexes from that recipe's framed slots. Shorter recipes leave absent slots empty; disabled carryover returns no runes. |
+| `AcceptsAnyRune` | `bool` | The forge offers recipes whatever its locked rune is (SDK 0.37.0). `LockedRuneIndex` can be `-1` on such a forge. |
+| `Fits(recipe, areaLevel)` | `bool` | Whether the forge's slots and locked rune allow a recipe at that area level (SDK 0.37.0). Prefer `ExpeditionRecipes.GetOffered`, which applies the whole rule. |
 
 The locked rune is not necessarily the rune that propagates. Before recipe selection, evaluate the
 candidate recipe's runes at the propagation slots; after selection, honor `SelectedRecipeIndex` even
@@ -457,6 +461,8 @@ change, so read it through these members rather than caching rows yourself.
 | `TryGetRuneIndex(rowAddress, out int)` | `bool` | Resolves a rune row address to its index. |
 | `TryGetRecipeIndex(rowAddress, out int)` | `bool` | Resolves a recipe row address to its index. |
 | `TryGetRuneName(runeIndex, out string)` | `bool` | Display name of a rune by index. |
+| `GetOffered(forge)` | `IReadOnlyList<ExpeditionRecipe>` | The recipes the game offers on a forge of the current area (SDK 0.37.0). Also leaves out recipes limited to other areas and one-time recipes the player already used. |
+| `IsRareRune(runeIndex)` | `bool` | Whether the game shows the rune as a rare one: the purple runes, Power and Bait (SDK 0.37.0). |
 
 **`ExpeditionRecipe` properties:** `Index`, `RewardName`, `RewardPath`, `RewardArtPath`, `RewardCount`,
 `RuneCount`, `MinAreaLevel`, `MaxAreaLevel`, `RuneIndexes` (rune table indexes in slot order, `-1`
@@ -470,14 +476,8 @@ still offered.
 // Price the best reward a rune forge can still produce.
 if (ClientExpedition.TryGetRuneForge(entity, out var forge, out var failure))
 {
-    foreach (var recipe in ExpeditionRecipes.All)
+    foreach (var recipe in ExpeditionRecipes.GetOffered(forge))
     {
-        if (recipe.RuneCount > forge.RuneSlotCount) continue;
-        if (forge.LockedRuneSlotIndex >= recipe.RuneIndexes.Count) continue;
-        if (recipe.RuneIndexes[forge.LockedRuneSlotIndex] != forge.LockedRuneIndex) continue;
-        // Also check MinAreaLevel/MaxAreaLevel, and for a recipe using fewer runes than the forge
-        // has slots, that one of its RuneWeights matches the forge's locked rune and slot.
-
         var query = new PriceQuery { Path = recipe.RewardPath, ArtPath = recipe.RewardArtPath, StackCount = 1 };
         if (Core.Prices.TryGetPrice(in query, Core.Prices.League, out var quote))
             Log.Info($"{recipe.RewardCount}x {recipe.RewardName}: {quote.ExaltedValue * recipe.RewardCount:0.0} ex", Name);
