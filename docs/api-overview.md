@@ -21,7 +21,7 @@ A version in brackets, such as *(SDK 0.36.0)*, is the first SDK that has the mem
 | `Core.Process` | `GameProcess` | Process/window state and the raw memory-read facade. |
 | `Core.States` | `GameStates` | The state machine — `GameCurrentState`, `InGameStateObject`, `AreaLoading`. |
 | `Core.Overlay` | `OriathOverlay` | The ImGui overlay — texture loading and window area. |
-| `Core.OHSettings` | `State` | The host's own settings, shared with the host settings window. Treat as read-only: its members are public fields, so a write changes live host behaviour for every plugin and is saved to the user's config. |
+| `Core.OHSettings` | `State` | The host's own settings, shared with the host settings window. Treat as read-only: its members are public fields, so a write changes live host behaviour for every plugin and is saved to the user's config. `WindowLayout` says which [window layout](settings-page.md#the-two-window-layouts) the player chose (SDK 0.38.0). |
 | `Core.CurrentAreaLoadedFiles` | `LoadedFiles` | All game files preloaded for the current area. |
 | `Core.Prices` | `PriceService` | Shared, cache-backed item prices. Price against the global `Core.Prices.League`. |
 | `Core.CoroutinesRegistrar` | `List<ActiveCoroutine>` | Host-owned diagnostics list for long-lived coroutines. **Not thread-safe — touch it only from the render thread** (`DrawUI`, coroutines). Prefer `StartCoroutine(...)` on `PluginBase`, which cancels your coroutine automatically on disable/reload/unload. Adding a coroutine here only makes it visible in host diagnostics; you must still keep its handle and cancel it in `OnDisable`. |
@@ -568,7 +568,7 @@ if (ConquerorsUi.TryRead(out var conquerors) && conquerors.OpenMission is { } mi
 ## Shared item prices
 
 `Core.Prices` owns provider downloads and the per-league disk cache. The economy league is a **global
-host setting** chosen in *App Settings → Basic → poe.ninja Prices*; the host keeps that league's
+host setting** chosen in *App settings → Prices* (*App Settings → Basic → poe.ninja Prices* in the side list layout); the host keeps that league's
 catalogue warm. Plugins should price against `Core.Prices.League` and do **not** need to acquire a lease
 for it:
 
@@ -583,7 +583,7 @@ conversion, and manual refresh. The initial provider is poe.ninja; callers depen
 not provider JSON.
 
 The provider, refresh interval, auto-refresh toggle, and on-disk cache location are also global host
-settings under *App Settings → Basic → poe.ninja Prices* (with a *Clear cache* action). Plugins don't
+settings in the same place (with a *Clear cache* action). Plugins don't
 manage these — they only read prices for `Core.Prices.League`.
 
 ### Pricing without an `Item`
@@ -2409,6 +2409,23 @@ public override string Version     => "1.2.3";            // optional
 var configPath  = Path.Combine(DllDirectory, "config",   "settings.json");
 var texturePath = Path.Combine(DllDirectory, "textures", "icon.png");
 ```
+
+---
+
+## Plugin manager
+
+`OriathHub.Plugin.PluginHostApi` lists, enables, reloads and unloads plugins. It exists for plugins that
+manage other plugins, such as the marketplace; most plugins never need it. Every request runs on the
+render thread at the start of the next frame, so read the result with `GetPlugins()` afterwards.
+
+| Member | What it does |
+|---|---|
+| `GetPlugins()` | Every plugin folder as a `PluginSnapshot`, including those that failed to load (`LoadError`). |
+| `SetPluginEnabled(id, enabled)` | Turns a plugin on or off. |
+| `ReloadPlugin(id)`, `UnloadPlugin(id)`, `RescanPlugins()` | Reload one plugin, unload it, or load new folders. |
+| `OpenPlugin(id)` | Goes to the plugin's page in the settings window. (SDK 0.38.0) |
+| `ReportUpdates(updates)` | Shows on the tiles which installed plugins have an update: folder name to new version. Replaces the previous report. The side list layout does not show them. (SDK 0.38.0) |
+| `SearchText` | The text in the search box of the tiles layout. Always empty in the side list layout. (SDK 0.38.0) |
 
 ---
 

@@ -10,7 +10,7 @@ This guide covers everything needed to make that work.
 
 ## How a user installs it
 
-In the Marketplace's custom-install box (the URL field at the top, next to **Download**), the user pastes your repository URL:
+In the Marketplace, the user clicks **Add from GitHub** and pastes your repository URL. With the *Side list (old)* window layout, the box for the URL is at the top of the page, next to **Download**:
 
 ```
 https://github.com/<owner>/<repo>
@@ -84,7 +84,7 @@ What does **not** work: the plugin DLL nested in a subfolder *while other entrie
 
 ## 5. Updating
 
-To ship an update, publish a **new release with a newer tag** and attach the new `.zip`. The Marketplace's update check (on startup, on the periodic auto-check, or via the card's **Check for update** button) compares the latest release id against the installed one. When they differ, the card shows an `[<tag>]` badge and an **Update** button that re-downloads and reinstalls — preserving the user's `config/`.
+To ship an update, publish a **new release with a newer tag** and attach the new `.zip`. The Marketplace's update check (on startup, on the periodic auto-check, or via the card's **Check for update** action) compares the latest release id against the installed one. When they differ, the card shows *Update to `<tag>`* (`[<tag>]` in the side list) and an **Update** button that re-downloads and reinstalls — preserving the user's `config/`.
 
 > Always publish a **new release**. Replacing the `.zip` on an existing release keeps its tag and release id, so no user is offered the update. A pre-release is never offered as an update either.
 

@@ -58,7 +58,7 @@ Use the package version matching the OriathHub build you target. When you update
 
 ## Plugins Marketplace readiness
 
-The in-app Plugins Marketplace can build and install a plugin straight from its Git repository, but only when the repo passes a few structural checks. A plugin that fails them is shown as *not ready to build*. Make sure your repo has all of the following:
+The in-app Plugins Marketplace can build and install a plugin straight from its Git repository, but only when the repo passes a few structural checks. A plugin that fails them is shown as *Cannot be built*, with the reason in its details (*Packaging error* with the side list window layout; hover it for the reason). Make sure your repo has all of the following:
 
 - A `PackageReference` to `OriathHub.Sdk` in the plugin `.csproj`.
 - The SDK package committed at `SDK/OriathHub.Sdk.*.nupkg` — directly inside the `SDK/` folder, not a nested subfolder.
@@ -94,7 +94,7 @@ To keep the repository itself private, so only licensed OriathHub users can down
 
   <ItemGroup>
     <!-- Must match the OriathHub.Sdk.<version>.nupkg committed in SDK/. -->
-    <PackageReference Include="OriathHub.Sdk" Version="0.37.0" />
+    <PackageReference Include="OriathHub.Sdk" Version="0.38.0" />
   </ItemGroup>
 
   <PropertyGroup>
@@ -201,9 +201,9 @@ If the DLL contains zero or more than one sealed `PluginBase` subclass, the load
    <OriathHubDir>/Plugins/MyPlugin/MyPlugin.dll
    ```
 
-3. Launch OriathHub, open the Plugins tab, and enable your plugin.
+3. Launch OriathHub, open the **My plugins** tab, and turn your plugin on. With the *Side list (old)* window layout, use the switch next to its name in the list on the left.
 
-During development, rebuild the plugin, expand it in the Plugins tab, and click **Reload from disk**. OriathHub loads plugin DLLs from an in-memory byte copy, so the file on disk is not locked while the host is running.
+During development, rebuild the plugin, right-click its tile on the **My plugins** tab (or click the three dots on the tile or on the plugin's page), and choose **Reload**. With the side list, **Reload** is a button at the top of the plugin's page. OriathHub loads plugin DLLs from an in-memory byte copy, so the file on disk is not locked while the host is running.
 
 ## 4. Add assets or extra dependencies only when needed
 

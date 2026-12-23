@@ -52,11 +52,11 @@ Send the OriathHub maintainer:
 - the installation ID;
 - the plugin's display name and a one-line description.
 
-We add the repository to the Marketplace catalog and enable access for it. Your plugin then appears with a ***[private]*** tag. The catalog itself is public, so your plugin's name and description are visible to everyone, but the code is not.
+We add the repository to the Marketplace catalog and enable access for it. Your plugin then appears marked as *private*. The catalog itself is public, so your plugin's name and description are visible to everyone, but the code is not.
 
 ## 4. Updating your plugin
 
-Push to your tracked branch, or publish a new release for a release ZIP plugin, as usual. Users see the update in the Marketplace within about 2 hours, when the catalog next refreshes, and install it with **Update**. A user who clicks the plugin's **Check for update** or **Fetch / refresh** sees it at once.
+Push to your tracked branch, or publish a new release for a release ZIP plugin, as usual. Users see the update in the Marketplace within about 2 hours, when the catalog next refreshes, and install it with **Update**. A user who clicks the plugin's **Check for update** sees it at once.
 
 ## Removing access
 

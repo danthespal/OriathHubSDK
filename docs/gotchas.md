@@ -24,9 +24,13 @@ What this means in practice:
 
 Author responsibly: keep your plugin to reads through the documented `Core` facade, and never open the game with write access.
 
+## Settings are drawn while the plugin is off
+
+With the *Side list (old)* window layout, the host calls `DrawSettings()`, `DrawDashboard()` and `DrawAdvancedSettings()` for a plugin that is off, with the controls greyed out. This can happen before the first `OnEnable` and after `OnDisable`. A settings field that is `null` until `OnEnable`, or a texture that `OnDisable` removed, then causes an error on the page. The default tiles layout never does this, so test your page once in the side list with the plugin off. See [The two window layouts](settings-page.md#the-two-window-layouts).
+
 ## SDK version stamps
 
-The SDK package stamps consuming plugin assemblies with `AssemblyMetadata("OriathHubSdkVersion", "...")`. `PluginManager` logs the plugin SDK version and the host SDK version when the plugin loads, and shows a mismatch on the plugin in the Plugins tab.
+The SDK package stamps consuming plugin assemblies with `AssemblyMetadata("OriathHubSdkVersion", "...")`. `PluginManager` logs the plugin SDK version and the host SDK version when the plugin loads, and shows a mismatch on the plugin's tile, or as **(!)** after its name in the side list.
 
 The loader warns when the major version differs or when a plugin was built against a newer SDK than the host. The plugin may still load, but it can reference APIs the running host does not provide. Rebuild against the SDK version that matches the host before investigating runtime bugs.
 
@@ -56,7 +60,7 @@ Avoid unmanaged/native dependencies when possible. If you need one, ship it in t
 A plugin can be more than one project — e.g. a thin `MyPlugin.csproj` plus a `MyPlugin.Common.csproj` shared library. This is fully supported:
 
 - **At runtime**, the loader picks the main `Plugins/<FolderName>/<FolderName>*.dll` (the one with your `sealed PluginBase`) and resolves any other DLLs in that same folder as dependencies. So shipping a sidecar like `MyPlugin.Common.dll` beside your plugin DLL just works.
-- **In the Marketplace**, a source repo with several `.csproj` files builds fine. The Marketplace selects the project whose file name matches the repo/folder name as the one to build (and shows a picker so a user can override it); that project's `ProjectReference`s are compiled in as usual. There is no "single project" requirement.
+- **In the Marketplace**, a source repo with several `.csproj` files builds fine. The Marketplace selects the project whose file name matches the repo/folder name as the one to build (and shows a picker under **Source code** in its details so a user can override it); that project's `ProjectReference`s are compiled in as usual. There is no "single project" requirement.
 
 The only thing you must get right is **deployment** — your build has to land every DLL the plugin needs in the host folder, and **only** those. The default copy target ships just your own `<TargetName>.dll`, so a separate sidecar would be left behind and the plugin would fail to load at runtime. Pick one of two patterns:
 
@@ -117,7 +121,7 @@ For a release-ZIP plugin, the same rule applies to the zip: include your main DL
 - The loader scans the `Plugins` folder next to the running `OriathHub.exe`.
 - It searches each non-hidden subfolder for `Plugins/<FolderName>/<FolderName>*.dll`.
 - Your assembly name must start with the folder name, or the plugin will not be found. When several DLLs match, an exact `<FolderName>.dll` is preferred.
-- A newly discovered plugin starts disabled. The user enables it in the Plugins tab.
+- A newly discovered plugin starts disabled. The user turns it on in the **My plugins** tab, or in the list on the left with the *Side list (old)* window layout.
 - Assemblies are loaded from memory, so `Assembly.Location` is empty. Use `DllDirectory` for paths.
 - A plugin DLL must contain exactly one `sealed PluginBase` subclass.
 - Discovery and instantiation failures are logged through `Log` and the DLL is skipped.
@@ -173,7 +177,7 @@ A lingering coroutine, texture, timer, or static reference can keep your assembl
 
 ## Reloading during development
 
-Expand a plugin in the Plugins tab and click **Reload from disk** to unload it and read the updated DLL without restarting OriathHub. The host loads plugin DLLs from an in-memory byte copy, so the file is not locked and you can rebuild while OriathHub is running.
+Right-click the plugin's tile on the **My plugins** tab (or click the three dots on the tile or on the plugin's page) and choose **Reload** to unload it and read the updated DLL without restarting OriathHub. With the side list, **Reload** is a button at the top of the plugin's page. The host loads plugin DLLs from an in-memory byte copy, so the file is not locked and you can rebuild while OriathHub is running.
 
 During early development, draw a small unconditional debug window. If you gate all output on `GameCurrentState == InGameState`, the plugin may appear to do nothing until you are in a loaded area.
 

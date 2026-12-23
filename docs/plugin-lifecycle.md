@@ -6,17 +6,17 @@ Every plugin derives from `OriathHub.Plugin.PluginBase`. The host (`PluginManage
 
 | Member | When it runs | Notes |
 |---|---|---|
-| `Name` | Read on demand | Display name in the Plugins tab. Required. |
-| `Description` | Read on demand | Short text next to the enable toggle. Required. |
-| `Author` | Read on demand | Optional (`virtual`, default empty string). Shown in the Plugins tab when set. |
-| `Version` | Read on demand | Optional (`virtual`, default empty string). Shown in the Plugins tab when set. |
+| `Name` | Read on demand | Display name in the settings window. Required. |
+| `Description` | Read on demand | Short text on the plugin's tile and page, or on its **About** tab in the side list layout. Required. |
+| `Author` | Read on demand | Optional (`virtual`, default empty string). Shown under **About** when set. |
+| `Version` | Read on demand | Optional (`virtual`, default empty string). Shown under **About** when set. |
 | `DllDirectory` | Available during construction and later lifecycle calls | Absolute path to the folder containing your plugin DLL. Build config and asset paths from this value. Do not set it yourself. |
 | `OnEnable(bool isGameOpened)` | When the plugin is switched on, and at startup if it was enabled last session | Load settings, start coroutines, load textures, and initialize plugin state. |
 | `OnDisable()` | When the plugin is switched off or reloaded | Cancel coroutines, free textures, stop timers, close files, and clear static references. |
 | `DrawDashboard()` | Each frame while the Dashboard tab is active | Optional (`virtual`, default empty). Override to add a Dashboard tab, shown **first** in the plugin's detail view. The tab is hidden automatically when not overridden. |
 | `DrawSettings()` | Each frame while the Settings tab is active | Render the everyday ImGui controls for your plugin — the settings users interact with most. |
 | `DrawAdvancedSettings()` | Each frame while the Advanced tab is active | Optional (`virtual`, default empty). Override to expose power-user or technical controls in a separate tab. The Advanced tab is hidden automatically when not overridden. |
-| `GetSearchableSettings()` | Each frame while the settings search box has text | Optional (`virtual`, default none). Override to make your options findable from the settings window's search box. See [Making settings searchable](#making-settings-searchable). |
+| `GetSearchableSettings()` | Each frame while the search box has text and, in the tiles layout, while the plugin's page is open. **Also while the plugin is off** | Optional (`virtual`, default none). Override to make your options findable from the settings window's search box. See [Making settings searchable](#making-settings-searchable). |
 | `DrawUI()` | Every rendered frame while enabled | Draw overlays and plugin windows. Keep it cheap and bail out early when there is nothing to draw. Not called while the host hides game visuals (see below). |
 | `SaveSettings()` | When the host raises its save event, only while enabled | Persist settings to disk. This happens when the user hides the settings window with its hotkey and when the overlay shuts down cleanly. It does not happen on disable or reload. |
 
@@ -24,12 +24,17 @@ The user can turn on *Hide when game is in background* in the host settings. Whi
 
 ## Settings tabs
 
-The host's plugin detail pane shows **Settings** and **About** always, plus two optional tabs that only appear when you override their draw method: **Dashboard** (shown first) and **Advanced**. So a plugin overriding everything shows **Dashboard · Settings · Advanced · About**; a plugin overriding nothing optional shows just **Settings · About**.
+The player can choose between two window layouts, **Tiles (new)** and **Side list (old)**. See [The two window layouts](settings-page.md#the-two-window-layouts) for everything that differs.
+
+The plugin's page shows **Settings**, plus two optional tabs that only appear when you override their draw method: **Dashboard** (shown first) and **Advanced**. In the tiles layout, a plugin overriding nothing optional has no tabs: its settings are shown directly. The side list always shows the tabs and adds an **About** tab.
+
+While the plugin is off, the tiles layout does not call these methods; the page then shows the description and a **Turn on** button. **The side list does call them**, with the controls greyed out, possibly before `OnEnable` ever ran. Give your settings field an initial value and do not rely on anything `OnEnable` loads.
 
 - **Dashboard** — calls `DrawDashboard()` every frame, but **the tab is hidden when you do not override the method**. When present it is the first tab. Use it for an at-a-glance status/overview view (live readouts, summaries, primary actions).
 - **Settings** — calls `DrawSettings()` every frame. Put the controls users touch regularly here.
 - **Advanced** — calls `DrawAdvancedSettings()` every frame, but **the tab is hidden when you do not override the method**. Put technical knobs, calibration sliders, and power-user options here so the everyday settings view stays clean.
-- **About** — filled automatically by the host from `Author`, `Version`, `Description`, `DllDirectory`, and the SDK stamp. No code needed.
+
+Author, version, description, folder and the SDK stamp are shown under **About**: in the plugin's menu (the three dots) in the tiles layout, on the **About** tab in the side list. No code needed.
 
 ```csharp
 public override void DrawDashboard()
@@ -54,11 +59,19 @@ public override void DrawAdvancedSettings()
 
 ## Making settings searchable
 
-The settings window has a single search box above the content panel. When the user types in it,
-the host stops drawing your normal Settings/Advanced tabs and instead shows a flattened, filtered
-list of just the matching options. That list comes from `GetSearchableSettings()` — override it to
-opt your plugin in. A plugin that doesn't override it shows *"This plugin's settings cannot be
-searched."* while a query is active; its normal tabs are unaffected when the box is empty.
+The settings window has a search box at the top. When the user types in it, the host shows the
+matching options in place of the page: those of every installed plugin in the tiles layout, those of
+the open plugin in the side list. That list comes from `GetSearchableSettings()` — override it to opt
+your plugin in. In the tiles layout, a plugin that doesn't override it is found by its name and
+description only. In the side list, its page says that its settings cannot be searched.
+
+The method is also called while your plugin is off, possibly before `OnEnable` ever ran, so only
+build the list in it: don't read settings or game state there. In the tiles layout the draw delegates
+run only while the plugin is on. In the side list they also run, greyed out, while it is off.
+
+When you list two or more sections besides `Dashboard`, `Settings` and `Advanced`, your plugin's page
+in the tiles layout also shows a button for each of them, next to **Everything**. Keep section names short. See [Your plugin's settings page](settings-page.md) for how to
+name sections and draw the page from the same list.
 
 Each `SettingSearchEntry` carries a **section** breadcrumb (where the option normally lives, also
 shown as the result heading), a searchable **label**, a **draw** delegate, and optional extra
