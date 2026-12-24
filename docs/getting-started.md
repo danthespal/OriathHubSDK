@@ -94,7 +94,7 @@ To keep the repository itself private, so only licensed OriathHub users can down
 
   <ItemGroup>
     <!-- Must match the OriathHub.Sdk.<version>.nupkg committed in SDK/. -->
-    <PackageReference Include="OriathHub.Sdk" Version="0.38.0" />
+    <PackageReference Include="OriathHub.Sdk" Version="0.39.0" />
   </ItemGroup>
 
   <PropertyGroup>

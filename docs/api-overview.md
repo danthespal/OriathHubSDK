@@ -1007,7 +1007,7 @@ Like `ObjectMagicProperties` but for items (ground drops, inventory items). Mods
 | `ImplicitMods` | `List<(string, (float, float))>` | Implicit mods. |
 | `ExplicitMods` | `List<(string, (float, float))>` | Explicit (rolled) mods. |
 | `EnchantMods` | `List<(string, (float, float))>` | Enchantment mods. |
-| `HellscapeMods` | `List<(string, (float, float))>` | Crucible / hellscape mods. |
+| `HellscapeMods` | `List<(string, (float, float))>` | Hellscape mods. |
 | `ModStats` | `Dictionary<GameStats, int>` | Stats granted by the item's mods (same shape as `ObjectMagicProperties.ModStats`). Only populated when the component address first changes (i.e. when the item is first seen). |
 
 ```csharp
