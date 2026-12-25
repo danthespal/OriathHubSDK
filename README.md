@@ -30,7 +30,7 @@ Reading another process's memory for an online game can carry account risk under
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="OriathHub.Sdk" Version="0.39.0" />
+    <PackageReference Include="OriathHub.Sdk" Version="0.40.0" />
   </ItemGroup>
 </Project>
 ```
@@ -83,6 +83,8 @@ Build the plugin and copy the resulting DLL to the host's runtime plugin folder 
 ```
 
 The loader scans `Plugins/<FolderName>/<FolderName>*.dll` next to the running `OriathHub.exe`.
+
+To see live game data and copy the C# for it, use the [Memory Lab](docs/memory-lab.md) window in OriathHub.
 
 See [`docs/`](docs/README.md) for the full guide and [`docs/examples.md`](docs/examples.md) for focused snippets. Complete package-consumer projects live under [`samples/`](samples/), including `SampleHelloWorld` and `SampleStashPricing`.
 

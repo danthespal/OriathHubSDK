@@ -4,7 +4,7 @@ Everything a plugin reads hangs off the static `OriathHub.Core` object. The host
 
 **Contents**
 
-- Game data: [Core entry points](#core-entry-points) · [Process and window state](#process-and-window-state) · [Game state guard](#game-state-guard) · [Area instance](#area-instance) · [World data](#world-data) · [Entity](#entity) · [Components](#components) · [Server data and inventories](#server-data-and-inventories)
+- Game data: [Core entry points](#core-entry-points) · [Process and window state](#process-and-window-state) · [Game state guard](#game-state-guard) · [Area instance](#area-instance) · [Kill tracking](#kill-tracking) · [World data](#world-data) · [Entity](#entity) · [Components](#components) · [Server data and inventories](#server-data-and-inventories)
 - League content: [Expedition](#expedition) · [Conquerors of Wraeclast](#conquerors-of-wraeclast) · [Sanctum floor map](#sanctum-floor-map)
 - UI and prices: [UI panels](#ui-panels) · [Shared item prices](#shared-item-prices)
 - Host services: [Coroutine events](#coroutine-events) · [Preloaded files](#preloaded-files) · [Drawing](#drawing) · [Logging](#logging) · [Focus helpers](#focus-helpers) · [Input](#input) · [Settings helpers](#settings-helpers) · [Profiling](#profiling)
@@ -104,6 +104,7 @@ To react once per zone change, subscribe to `RemoteEvents.AreaChanged` (raised s
 | `EntitiesAddedThisFrame` | `IReadOnlyList<Entity>` | Entities that appeared this frame. Empty on zone-change frames. |
 | `EntitiesRemovedThisFrame` | `IReadOnlyList<Entity>` | Entities removed this frame (last-known state). Empty on zone-change frames. |
 | `GetAwakeEntitiesSnapshot()` | `IReadOnlyList<Entity>` | Point-in-time copy of `AwakeEntities`. Use it to discover entities that already exist when your plugin starts observing — present at zone-in, or already awake when the plugin is enabled/reloaded mid-area — which the per-frame delta lists never report. |
+| `KillTracker` | `KillTracker` | The player's kills, only while a lease from `AreaInstance.RequestKillTracking()` is held. See [Kill tracking](#kill-tracking) *(SDK 0.40.0)*. |
 | `ServerDataObject` | `ServerData` | Player progression and inventory pointers. |
 | `CurrentAreaLevel` | `int` | Monster level of the current area. |
 | `AreaHash` | `string` | Unique hex hash for this area instance. |
@@ -167,6 +168,78 @@ foreach (var entity in area.EntitiesRemovedThisFrame)
 | `GridLandscapeData` | `StdVector` | Native vector for landscape data. |
 | `BytesPerRow` | `int` | Number of bytes per terrain-data row. |
 | `TileHeightMultiplier` | `short` | Height multiplier used by terrain data. |
+
+---
+
+## Kill tracking
+
+*(SDK 0.40.0)* `area.KillTracker` counts the monsters the player kills and lists each kill as it happens. The host does this only while a plugin asks for it. Request a lease in `OnEnable` and dispose it in `OnDisable`:
+
+```csharp
+private IDisposable killLease;
+
+public override void OnEnable(bool isGameOpened) =>
+    this.killLease = AreaInstance.RequestKillTracking();
+
+public override void OnDisable()
+{
+    this.killLease?.Dispose();
+    this.killLease = null;
+}
+```
+
+**`KillTracker` members:**
+
+| Member | Type | Description |
+|---|---|---|
+| `IsActive` | `bool` | `true` while kills are counted. `false` without a lease, and for a moment after entering an area. |
+| `CharacterKills` | `int` | All monsters the character has ever killed, from the game's own counter. |
+| `Area` | `KillTotals` | Kills since the player entered the area. Entering it again starts over. |
+| `Session` | `KillTotals` | Kills since the first lease was requested. Starts over when the player changes character, and when no plugin holds a lease any more. |
+| `KillsThisFrame` | `IReadOnlyList<MonsterKill>` | Kills identified this frame. Rebuilt every frame, so read it once per frame. |
+
+`Area` is a new object in every area, and `Session` in every session. Read them through `KillTracker` each time instead of keeping them.
+
+**`KillTotals` members:**
+
+| Member | Type | Description |
+|---|---|---|
+| `Total` | `int` | Number of kills, from the game's own counter. |
+| `Identified` | `int` | How many of them were matched to a monster. |
+| `GetByRarity(rarity)` | `int` | Identified kills of one rarity. |
+| `ByMonster` | `IReadOnlyDictionary<string, int>` | Identified kills for each monster, by `MonsterKill.MonsterPath`. |
+
+**`MonsterKill` members:**
+
+| Member | Type | Description |
+|---|---|---|
+| `EntityId` | `uint` | Id of the monster, the same as `Entity.Id`. |
+| `Path` | `string` | Path of the monster, the same as `Entity.Path`. |
+| `MonsterPath` | `string` | `Path` without the level at its end (`@17`), so it is the same in every area. |
+| `Rarity` | `Rarity` | Rarity of the monster. |
+| `GridPosition` | `Vector2` | Where it died, in grid units. |
+| `TimeUtc` | `DateTime` | When it died, in UTC. |
+| `KillerIsPlayer` | `bool` | `true` when the game names the player as the killer. The game stores this for deaths by damage over time. When it is `false`, the kill was matched only by its time. |
+
+```csharp
+// In DrawUI or a per-frame coroutine
+var kills = Core.States.InGameStateObject.CurrentAreaInstance.KillTracker;
+foreach (var kill in kills.KillsThisFrame)
+{
+    if (kill.Rarity == Rarity.Unique)
+    {
+        Log.Info($"Killed {kill.MonsterPath}", Name);
+    }
+}
+
+ImGui.Text($"This map: {kills.Area.Total}, rares: {kills.Area.GetByRarity(Rarity.Rare)}");
+```
+
+The game's counter says that there was a kill, but not of what. The host finds the monster that died at that moment, so keep in mind:
+
+- `Total` is exact. `Identified` can be lower, for example when a monster was gone before the host saw it die, or while a kill of the last 0.15 seconds is still being matched.
+- The game does not count everything that dies. In a test, summoned objects and a monster that came back to life and died again were not counted.
+- When another player kills a monster next to you at the same moment as your own kill, the wrong one of the two can be listed. `KillerIsPlayer` tells you which kills are certain. `Total` is not affected.
 
 ---
 
@@ -292,6 +365,11 @@ if (entity.TryGetComponent<Life>(out var life)) { /* ... */ }
 // Pass shouldCache: false for one-off checks where you do not want to share
 // the component instance with other readers.
 if (entity.TryGetComponent<Life>(out var uncachedLife, shouldCache: false)) { /* ... */ }
+
+// Get the address of a component that has no SDK class, to read it with your own struct.
+// MyBeam stands for a struct in your plugin.
+if (entity.TryGetComponentAddress("Beam", out var address) &&
+    Core.Process.ReadMemory<MyBeam>(address, out var beam)) { /* ... */ }
 
 // Grid-space distance between two entities; 0 when either has no Render component
 int dist = entity.DistanceFrom(area.Player);  // in grid units
@@ -1612,7 +1690,7 @@ Use `IsSkillTreeOpen` when a plugin only needs to know that either tree is open.
 by default and only computes it while at least one lease is active. Call
 `ImportantUiElements.RequestAtlasMapNodes()` in `OnEnable` and dispose the returned lease in `OnDisable`.
 Multiple plugins can each hold their own lease — the host uses a reference count internally. The four leases and
-the request/dispose pattern are in [Gotchas](gotchas.md#some-ui-data-requires-an-opt-in-lease).
+the request/dispose pattern are in [Gotchas](gotchas.md#some-data-requires-an-opt-in-lease).
 
 ### Sanctum floor map
 
@@ -2230,7 +2308,7 @@ using (PerformanceProfiler.Profile(Name, "BuildPath"))
 
 ## Raw memory reads
 
-When the host wrappers do not expose what you need, read raw game memory through `Core.Process`. Define your own `[StructLayout]` struct with the relevant offsets — the host's internal layout structs are not visible to plugins.
+When the host wrappers do not expose what you need, read raw game memory through `Core.Process`. Define your own `[StructLayout]` struct with the relevant offsets — the host's internal layout structs are not visible to plugins. [Memory Lab](memory-lab.md#when-the-sdk-does-not-have-it) helps you find the offsets and writes the struct.
 
 ```csharp
 using System.Runtime.InteropServices;

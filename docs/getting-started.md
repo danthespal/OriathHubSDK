@@ -94,7 +94,7 @@ To keep the repository itself private, so only licensed OriathHub users can down
 
   <ItemGroup>
     <!-- Must match the OriathHub.Sdk.<version>.nupkg committed in SDK/. -->
-    <PackageReference Include="OriathHub.Sdk" Version="0.39.0" />
+    <PackageReference Include="OriathHub.Sdk" Version="0.40.0" />
   </ItemGroup>
 
   <PropertyGroup>
@@ -227,6 +227,7 @@ If your plugin references a NuGet package that OriathHub does not already ship, 
 ## Next steps
 
 - [Plugin lifecycle](plugin-lifecycle.md): when each method is called, how settings are saved, and how to clean up for reloads.
+- [Memory Lab](memory-lab.md): see live game data in OriathHub and copy the C# that reads it.
 - [Plugin examples](examples.md): small examples for drawing, settings, game-state reads, events, textures, and raw memory reads.
 - [API reference](api-overview.md): the public data surface exposed by the host.
 - [Gotchas](gotchas.md): discovery rules, shared assemblies, extra dependencies, and reload caveats.

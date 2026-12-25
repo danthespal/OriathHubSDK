@@ -251,9 +251,9 @@ would cost the whole host. These read on access instead:
 Read them once and keep the value for the frame rather than calling them inside a loop over entities,
 and prefer `TryGetAreaStat` over `GetAreaStats` when you want one stat.
 
-## Some UI data requires an opt-in lease
+## Some data requires an opt-in lease
 
-The host skips expensive UI reads unless at least one plugin holds a lease for them. Without a lease, these members are empty:
+The host skips expensive reads unless at least one plugin holds a lease for them. Without a lease, these members are empty:
 
 | Lease | Populates |
 |---|---|
@@ -261,6 +261,7 @@ The host skips expensive UI reads unless at least one plugin holds a lease for t
 | `ImportantUiElements.RequestSanctumData()` | `SanctumRoomsByLayer`, `SanctumRoomConnections`, `SanctumCurrentRoom`, `ServerData.SanctumState` |
 | `ImportantUiElements.RequestVisibleStashItems()` | `VisibleStashItems`, `VisibleStashSlots` |
 | `ImportantUiElements.RequestVisibleInventoryItems()` | `VisibleInventoryItems` |
+| `AreaInstance.RequestKillTracking()` | `AreaInstance.KillTracker` *(SDK 0.40.0)* |
 
 Request the lease in `OnEnable` and dispose the returned `IDisposable` in `OnDisable`. Forgetting to dispose leaves the reference count permanently incremented, so the data is read every frame even after the plugin is disabled.
 
