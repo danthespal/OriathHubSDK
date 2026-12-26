@@ -611,9 +611,16 @@ caches the panels and searches the UI again at most every 2 seconds while one is
 | `Battlefield` | `UiElementBase` | The battlefield preparation screen; `null` when closed. |
 | `IsArmyBarVisible` | `bool` | The army bar at the bottom of the world map is visible. |
 | `CatapultSlot` | `int` | In a siege battle (fortresses and strongholds), the slot the catapult must take, indexed like `Placements`; no troop stack can stand there. `-1` when the battle has no catapult or `Battlefield` is closed. SDK 0.27.0 or later. |
+| `IsCatapultPlaced` | `bool` | The catapult already stands in `CatapultSlot`. SDK 0.41.0 or later. |
+| `CatapultTile` | `UiElementBase` | The catapult's tile next to the army slots on the battlefield screen; `null` when the battle has no catapult. SDK 0.41.0 or later. |
+| `PlacedSquads` | `ConquerorsPlacedSquad?[]` | The squads standing on the battlefield, by zone (indexed like `CatapultSlot`); `null` where a zone is empty. Only while `Battlefield` is open. SDK 0.41.0 or later. |
+| `Zones` | `ConquerorsZone[]` | The player's battlefield zones on screen, indexed like `PlacedSquads`: `Center` and 4 `Corners`, ready to draw. They follow the battlefield's own camera, which `WorldToScreen` does not. Only while `Battlefield` is open. SDK 0.41.0 or later. |
+| `HoveredZone` | `int` | The zone under the mouse on the battlefield, indexed like `PlacedSquads`; `-1` when there is none. SDK 0.41.0 or later. |
+| `HeldSquad` | `ConquerorsHeldSquad?` | The squad on the cursor in the army window or on the battlefield screen; `null` when there is none. SDK 0.41.0 or later. |
+| `Split` | `ConquerorsSplit` | The split window while it is open on a troop stack; otherwise `null`. SDK 0.41.0 or later. |
 | `Placements` | `ConquerorsArmyStack?[]` | The 8 army slots, index `row * 4 + column`, row 0 = front; `null` where empty. |
 | `Reserve` | `List<ConquerorsArmyStack>` | Reserve stacks with troops left, in the reserve grid's order. |
-| `SlotTiles` | `UiElementBase[]` | The army window's slot elements, indexed like `Placements`. Only while the window is open. |
+| `SlotTiles` | `UiElementBase[]` | The army slot elements, indexed like `Placements`: the army window's, or else those of the army bar on the battlefield screen (SDK 0.41.0 or later). Only while one of them is open. |
 | `ReserveTiles` | `List<UiElementBase>` | One reserve tile per `Reserve` entry. Only while the window is open. |
 | `ReserveViewport` | `UiElementBase` | The reserve grid's scroll area; a tile outside it is scrolled out of view. |
 
@@ -621,6 +628,11 @@ caches the panels and searches the UI again at most every 2 seconds while one is
 Each `ConquerorsEnemyStack` has `Troop`, `Row` (1 = front, 0 = back), `Column` and `Count`. Enemy column `c`
 faces the player's column `Columns - 1 - c`. **`ConquerorsArmyStack`:** `Troop` (`null` when its row did not
 resolve) and `Count`.
+
+**`ConquerorsPlacedSquad`** and **`ConquerorsHeldSquad`:** `Troop`, `Count` and `ArmySlot`, the slot the squad
+came from (`-1` when unknown, or when it was picked up from the reserve). `ConquerorsHeldSquad.IsCatapult` is
+`true` for the catapult, which has no `Troop`. **`ConquerorsSplit`:** `Window`, `Slider`, `Confirm`, `Troop`,
+`Count` (the count chosen now) and `Maximum`.
 
 `ConquerorsTroopTypes` (namespace `OriathHub.RemoteObjects.FilesStructures`) reads the troop table:
 
@@ -2211,6 +2223,8 @@ bool sent = MiscHelper.KeyUp(VK.F1);
 
 `MiscHelper.KeyUp` is rate-limited by the host settings and returns `false` in controller mode.
 
+**Moving and clicking the mouse** — see [Mouse control](#mouse-control).
+
 **Overlay-focused input** — only when your ImGui window has focus:
 
 ```csharp
@@ -2227,6 +2241,110 @@ ImGuiHelper.HotkeyComboBox("Hotkey", ref settings.Hotkey);   // offers None and 
 ```
 
 `HotkeyHelper.IsUnset(key)` tells whether a hotkey is assigned, and `HotkeyHelper.DisplayName(key)` returns its label.
+
+---
+
+## Mouse control
+
+*(SDK 0.42.0)* `StartMouse(...)` on `PluginBase` lets your plugin move the mouse, click, drag, scroll and press keys. It sends ordinary Windows input and never touches the game process.
+
+> Automated input can break the game's rules and put the user's account at risk. Keep it off until the user turns it on, and say so on your settings page.
+
+```csharp
+using OriathHub.Utils;
+
+public sealed class MySettings
+{
+    public MouseSettings Mouse = new();   // saved with the rest of your settings
+}
+
+private void StartSorting()
+{
+    if (StartMouse(settings.Mouse, out var problem) is not { } mouse)
+    {
+        status = problem;   // e.g. "Release the mouse buttons first."
+        return;
+    }
+
+    StartCoroutine(Sort(mouse), "MyPlugin.Sort");
+}
+
+private IEnumerator<Wait> Sort(MouseSession mouse)
+{
+    using (mouse)
+    {
+        foreach (var item in itemsToMove)
+        {
+            foreach (var wait in mouse.Click(item.Position + (item.Size / 2f), modifier: VK.CONTROL))
+                yield return wait;
+
+            if (!mouse.IsActive)
+            {
+                status = mouse.StopReason;   // e.g. "Stopped by Esc."
+                yield break;
+            }
+        }
+    }
+
+    status = "Done.";
+}
+```
+
+Points are overlay coordinates, the same as ImGui's and `UiElementBase.Position`.
+
+### Choosing how the mouse moves
+
+| `MouseMovement` | What it does |
+|---|---|
+| `Jump` | Straight to the target in one step. The fastest, and the default. |
+| `Natural` | Along a slightly curved path that starts and ends slowly. Easier to follow with the eyes. |
+
+Set it in code with `settings.Mouse.Movement = MouseMovement.Natural`, pass it for a single step with `mouse.MoveTo(point, MouseMovement.Natural)`, or let the user choose:
+
+```csharp
+// Only the list with the two movements
+ImGuiHelper.EnumComboBox("Mouse movement", ref settings.Mouse.Movement);
+
+// Or the list and every other mouse setting
+settings.Mouse.Draw();
+```
+
+| `MouseSettings` | Default | Meaning |
+|---|---|---|
+| `Movement` | `Jump` | How the cursor moves. |
+| `Speed` | `1500` | Average speed of `Natural`, in pixels per second. |
+| `Curve` | `15` | How far a `Natural` path may bow to a side, in percent of its length. `0` is a straight line. |
+| `SettleMs` | `100` | Wait after the cursor arrives. The game clicks where it last saw the cursor move to, so a click that follows too soon lands on the old place. |
+| `PressMs` | `50` | How long a button or key is held, and the wait after a click. |
+| `LockPlayerMouse` | `false` | Block the player's own mouse while the session runs. Esc still stops it. |
+
+### What a session can do
+
+The members in the first table take time. They return waits, and **do nothing until you hand the waits on** from a coroutine as above.
+
+| Member | Description |
+|---|---|
+| `MoveTo(point, movement)` | Move to a point and wait `SettleMs`. |
+| `Click(point, button, modifier)` | Move, then click, with a key held down if you give one. |
+| `Press(button)` | Click where the cursor is. |
+| `Drag(from, to, button, movement)` | Press at one point and release at another. |
+| `Scroll(notches)` | Turn the wheel: above 0 scrolls up, below 0 scrolls down. |
+| `PressKey(key)` | Press and release a key. |
+| `Pause(milliseconds)` | Wait. Ends early when the session does. |
+
+| Member | Description |
+|---|---|
+| `ButtonDown` / `ButtonUp` | Hold and release a button yourself. |
+| `KeyDown` / `KeyUp` | Hold and release a key yourself, for example Shift over several clicks. |
+| `IsActive` | `false` once the session ended. Every further step then does nothing. |
+| `StopReason` | Why it ended by itself, ready to show to the user; otherwise `null`. |
+| `Dispose()` | End it and let go of everything it holds. |
+
+### When it stops
+
+- Only one plugin can use the mouse at a time. `StartMouse` returns `null` with the reason when another one does, when a mouse button is down, when the game is in controller mode, or when neither the game nor OriathHub is in front.
+- A session ends when the user presses Esc or moves the mouse, when the game loses focus, when a target is outside the game window, when another window covers the place to press or scroll (your own ImGui windows count), when your plugin is turned off or reloaded, and when it runs no step for 10 seconds. While you wait for the game, wait with `Pause`.
+- It cannot know whether a click worked. Check the result in the game's own state before the next step, and stop when it is not what you expected.
 
 ---
 
