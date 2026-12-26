@@ -2313,10 +2313,17 @@ settings.Mouse.Draw();
 |---|---|---|
 | `Movement` | `Jump` | How the cursor moves. |
 | `Speed` | `1500` | Average speed of `Natural`, in pixels per second. |
+| `SpeedVariationPercent` | `5` | Random range above and below `Speed`, sampled once per natural movement. |
 | `Curve` | `15` | How far a `Natural` path may bow to a side, in percent of its length. `0` is a straight line. |
 | `SettleMs` | `100` | Wait after the cursor arrives. The game clicks where it last saw the cursor move to, so a click that follows too soon lands on the old place. |
+| `SettleVariationPercent` | `5` | Random range above and below `SettleMs`, sampled after each arrival. |
 | `PressMs` | `50` | How long a button or key is held, and the wait after a click. |
+| `PressVariationPercent` | `5` | Random range above and below `PressMs`, sampled separately for each hold or wait, including modifiers and scroll notches. |
 | `LockPlayerMouse` | `false` | Block the player's own mouse while the session runs. Esc still stops it. |
+
+The three variation fields were added in **SDK 0.43.0**. Each accepts 0 to 100 percent; values outside that range are clamped when used. Set one to `0` to keep that parameter fixed. `MouseSettings.Draw()` includes sliders for all three.
+
+For example, `PressMs = 50` with `PressVariationPercent = 5` samples whole milliseconds from `48` to `52`: the ±2.5 ms range is rounded inward. The defaults sample speed from `1425` to `1575` px/s and settling time from `95` to `105` ms. Speed stays at least 1 px/s and waits stay nonnegative. Waits resume on frames, so actual elapsed time may be longer and small variations may take the same number of frames. Explicit `Pause(milliseconds)` calls keep their requested duration.
 
 ### What a session can do
 
