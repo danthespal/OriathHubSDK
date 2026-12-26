@@ -47,7 +47,7 @@ dotnet build PATH\TO\MyPlugin.csproj -c Release
 
 The build produces (and the `CopyToHostPluginsDir`/asset targets stage) a self-contained plugin folder: your plugin DLL, any extra dependency DLLs you bundle, and asset subfolders such as `textures/`. **That folder's contents are what you zip.**
 
-Do **not** include the assemblies the host already ships (`OriathHub`, `GameOffsets`, ImGui, Coroutine, Newtonsoft.Json, ImageSharp) — see [Gotchas](gotchas.md).
+Do **not** include the host-shared assemblies (`OriathHub`, `GameOffsets`, `ImGui.NET`, `ClickableTransparentOverlay`, `Coroutine`, `Newtonsoft.Json`, `SixLabors.ImageSharp`). The loader uses the host's copies even if your ZIP includes them; bundle only your private dependencies. See [Shared assemblies](gotchas.md#shared-assemblies).
 
 ## 3. Build the ZIP
 

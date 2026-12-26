@@ -93,8 +93,10 @@ namespace MyCompany.ClosedChests
                     continue;
                 }
 
-                var screen = world.WorldToScreen(render.WorldPosition);
-                ImGui.GetBackgroundDrawList().AddText(screen, 0xFFFFFFFF, "closed");
+                if (world.TryWorldToScreen(render.WorldPosition, out var screen))
+                {
+                    ImGui.GetBackgroundDrawList().AddText(screen, 0xFFFFFFFF, "closed");
+                }
             }
         }
     }

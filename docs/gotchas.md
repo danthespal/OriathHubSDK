@@ -4,12 +4,12 @@ Common mistakes that bite plugin authors.
 
 ## Shared assemblies
 
-The host loads each plugin into a collectible `PluginAssemblyLoadContext`. The loader forwards `OriathHub` and `GameOffsets` to the host's already-loaded copies, so a `Core.States` reference in your plugin is the same object the host uses.
+The host loads each plugin into a collectible `PluginAssemblyLoadContext`. The loader forwards `OriathHub`, `GameOffsets`, and the shared SDK dependencies listed below to the host's already-loaded copies, so their types have the same identity in the host and plugins.
 
 Consequences:
 
 - Do not ship `OriathHub.dll` or `GameOffsets.dll` next to your plugin DLL. The SDK provides them as compile-time reference assemblies.
-- Do not copy the shared SDK dependencies (`ImGui.NET`, `ClickableTransparentOverlay`, `Coroutine`, `Newtonsoft.Json`, `SixLabors.ImageSharp`) either. Unlike the two host assemblies, a copy in your plugin folder wins over the host's, so its types are no longer the host's types.
+- Omit the shared SDK dependencies (`ImGui.NET`, `ClickableTransparentOverlay`, `Coroutine`, `Newtonsoft.Json`, `SixLabors.ImageSharp`) from your deployment too. The host supplies these versions even if your plugin folder contains copies; a plugin needing a newer API must use a compatible host version.
 - Treat `Core.OHSettings` as host-owned. Read it when needed, but store plugin settings in your own file under `DllDirectory`.
 
 ## Trust model — plugins run with full access
@@ -112,7 +112,7 @@ The only thing you must get right is **deployment** — your build has to land e
 </Target>
 ```
 
-**Never deploy a host-shared assembly this way.** List only your *own* private DLLs. Copying `ImGui.NET`, `ClickableTransparentOverlay`, `Coroutine`, `Newtonsoft.Json`, or `SixLabors.ImageSharp` into your plugin folder makes the loader bind a *second* copy from that folder, and your plugin's types stop being identical to the host's. `OriathHub.dll` and `GameOffsets.dll` are always taken from the host, so copies of them are dead weight. See [Shared assemblies](#shared-assemblies). Pattern A sidesteps this because ILRepack merges only the assemblies you point it at.
+**Omit host-shared assemblies from deployment.** List only your *own* private DLLs. The host supplies `OriathHub`, `GameOffsets`, `ImGui.NET`, `ClickableTransparentOverlay`, `Coroutine`, `Newtonsoft.Json`, and `SixLabors.ImageSharp`; extra copies of these in your plugin folder are unused. See [Shared assemblies](#shared-assemblies). When using Pattern A, merge only your private assemblies.
 
 For a release-ZIP plugin, the same rule applies to the zip: include your main DLL plus your private sidecars, and no host-shared assemblies.
 
@@ -150,7 +150,7 @@ Log.Error($"failed to load texture: {ex}", Name);
 `DrawUI()` is called once per rendered frame while the plugin is enabled, except while the user's *Hide when game is in background* setting hides game visuals. Keep it cheap:
 
 - Check `GameCurrentState` before reading in-game objects.
-- Call `TryGetComponent` once per component, entity and frame, and reuse the result. Every call on a valid entity re-reads the component from game memory.
+- Call `TryGetComponent` once per component, entity and frame, and reuse the result. Each call refreshes cached component data while the entity is valid, even for awake monsters and repeated calls in one frame. Invalid entities can return frozen cached values; check `IsValid` before drawing moving entities. See [Components](api-overview.md#components).
 - Gate hotkeys and automation with `FocusHelper.IsGameForeground()`. `Core.Process.Foreground` is sampled about once per second and can lag.
 - Return early when `GameUi.IsAnyLargePanelOpen` if your world overlay would cover menus.
 - Cache expensive work outside `DrawUI` and update caches on events such as `RemoteEvents.AreaChanged`.

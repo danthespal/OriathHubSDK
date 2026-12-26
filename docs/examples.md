@@ -124,7 +124,7 @@ public override void DrawUI()
 
 ## Draw labels over rare monsters
 
-Use `Render` for position, `ObjectMagicProperties` for rarity, and `WorldToScreen` for screen projection.
+Use `Render` for position, `ObjectMagicProperties` for rarity, and `TryWorldToScreen` for screen projection.
 
 ```csharp
 public override void DrawUI()
@@ -162,8 +162,10 @@ public override void DrawUI()
             continue;
         }
 
-        var screen = world.WorldToScreen(render.WorldPosition);
-        draw.AddText(screen, ImGuiHelper.Color(255, 220, 80, 255), "Rare");
+        if (world.TryWorldToScreen(render.WorldPosition, out var screen))
+        {
+            draw.AddText(screen, ImGuiHelper.Color(255, 220, 80, 255), "Rare");
+        }
     }
 }
 ```
@@ -172,7 +174,7 @@ public override void DrawUI()
 
 Use `Pathfinding` to draw a line from each moving monster to where it is heading. `PathWorldPositions` is
 stored destination-first (index `0` is the destination), already converted to world space, so each point
-projects straight through `WorldToScreen`. Use the monster's world Z as the projection height for every
+projects straight through `TryWorldToScreen`. Use the monster's world Z as the projection height for every
 point (the path is 2-D).
 
 ```csharp
@@ -212,8 +214,11 @@ public override void DrawUI()
         }
 
         var height = render.WorldPosition.Z;
-        var from = world.WorldToScreen(render.WorldPosition, height);
-        var destination = world.WorldToScreen(path[0], height); // index 0 = destination
+        if (!world.TryWorldToScreen(render.WorldPosition, height, out var from) ||
+            !world.TryWorldToScreen(path[0], height, out var destination)) // index 0 = destination
+        {
+            continue; // behind the camera
+        }
 
         draw.AddLine(from, destination, ImGuiHelper.Color(255, 60, 40, 230), 2f);
         draw.AddCircleFilled(destination, 5f, ImGuiHelper.Color(255, 60, 40, 230));

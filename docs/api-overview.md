@@ -110,15 +110,15 @@ To react once per zone change, subscribe to `RemoteEvents.AreaChanged` (raised s
 | `AreaHash` | `string` | Unique hex hash for this area instance. |
 | `NetworkBubbleEntityCount` | `int` | Total entity count inside the network bubble. |
 | `UselessAwakeEntities` | `int` | Count of awake entities currently classified as no longer useful. |
-| `EntityCaches` | `List<DisappearingEntity>` | Last-known disappearing-entity caches used by the host. Treat as diagnostic data unless you have a specific need. |
+| `EntityCaches` | `List<DisappearingEntity>` | Obsolete and always empty since SDK 0.44.0. The host removes disappeared entities itself, so use `AwakeEntities`. |
 | `TerrainMetadata` | `TerrainInfo` | Raw terrain metadata wrapper for the current area. |
 | `GridHeightData` | `float[][]` | Per-grid-cell terrain height, indexed `[y][x]`. |
 | `GridWalkableData` | `byte[]` | Raw walkability bitfield for the current area. |
 | `TgtTilesLocations` | `Dictionary<string, List<Vector2>>` | Grid positions of named map tiles (useful for detecting league-mechanic spawn tiles). |
 | `Rooms` | `List<AreaRoom>` | The rooms the area was generated from, read from its terrain graph. Each has the room asset `Name` (e.g. `Metadata/Terrain/Gallows/Act1/1_2/Rooms/Unique/campsite_02.arm`), its tile-space `MinTile`/`MaxTile` bounds, the same bounds in grid space as `MinGrid`/`MaxGrid`, and `ContainsGridPosition(Vector2)`. Use it to scope a position to a named room. Empty when the area exposes no graph. |
 | `WorldToGridConvertor` | `float` | Divide a world-space coordinate by this to obtain a grid coordinate. |
-| `TryGetAreaStat(statId, out int value)` | `bool` | Value of one modifier stat applied to the whole area (a map mod, a league mod). Binary search over the area's sorted stat block; reads on call, so cache the result if you need it every frame. |
-| `GetAreaStats()` | `IReadOnlyList<AreaStat>` | Every modifier stat on the area as `(Id, Value)` pairs, in the game's order. Reads the whole block — prefer `TryGetAreaStat` for a single stat. |
+| `TryGetAreaStat(stat, out int value)` | `bool` | Value of one modifier stat applied to the whole area (a map mod, a league mod). Pass a `GameStats` (SDK 0.44.0 or later). The older overload takes the raw `int` id of the running game; those ids move with game patches, so do not cast a `GameStats` to `int` for it. Binary search over the area's sorted stat block; reads on call, so cache the result if you need it every frame. |
+| `GetAreaStats()` | `IReadOnlyList<AreaStat>` | Every modifier stat on the area as `(Id, Value)` pairs, in the game's order. `Id` is the raw id of the running game, not a `GameStats` number. Reads the whole block — prefer `TryGetAreaStat` for a single stat. |
 
 ```csharp
 // Find the grid positions of a named tile that sit inside a particular room,
@@ -253,6 +253,7 @@ The game's counter says that there was a kill, but not of what. The host finds t
 | `WorldToScreen(worldPos)` | `Vector2` | Converts a `StdTuple3D<float>` world position to 2D screen coordinates. |
 | `WorldToScreen(worldPos, height)` | `Vector2` | Same, but with an explicit height override (e.g. `render.TerrainHeight`). |
 | `WorldToScreen(Vector2, height)` | `Vector2` | 2D world position overload. |
+| `TryWorldToScreen(…, out screen)` | `bool` | Same three overloads. Returns `false`, with `screen` set to zero, when the position is behind the camera. `WorldToScreen` gives a mirrored point there, so use this one for lines and shapes that reach far from the player. SDK 0.44.0 or later. |
 
 **`WorldAreaDat` properties:**
 
@@ -274,9 +275,9 @@ if (details.IsTown || details.IsHideout)
     return; // skip overlay in safe zones
 
 // Convert world position to screen
-if (entity.TryGetComponent<Render>(out var render))
+if (entity.TryGetComponent<Render>(out var render) &&
+    world.TryWorldToScreen(render.WorldPosition, out var screen))
 {
-    var screen = world.WorldToScreen(render.WorldPosition);
     ImGui.GetBackgroundDrawList().AddCircleFilled(screen, 5f, 0xFF00FF00);
 }
 ```
@@ -308,7 +309,7 @@ if (entity.TryGetComponent<Render>(out var render))
 
 | Constructor | Use for |
 |---|---|
-| `new Item(address)` | Inventory, stash, socketed, and reward items (anything that is not a world entity). Reports `IsValid = true`, `EntityType = Item`, `EntitySubtype = InventoryItem`, and exposes `Path` and `TryGetComponent<T>`. |
+| `new Item(address)` | Inventory, stash, socketed, and reward items (anything that is not a world entity). Exposes `Path` and `TryGetComponent<T>`, with `EntityType = Item` and `EntitySubtype = InventoryItem` after a successful base read. Check `IsValid`: it is `false` when the base read or component-map initialization fails. |
 | `new Entity(address)` | World entities (monsters, chests, players, …). Runs the host's classification; `IsValid` is `false` when the address is not a live world entity. |
 
 ```csharp
@@ -316,6 +317,9 @@ using OriathHub.RemoteObjects.Components;               // Stack
 using OriathHub.RemoteObjects.States.InGameStateObjects; // Item
 
 var item = new Item(itemAddress);
+if (!item.IsValid)
+    return; // unavailable or unreadable item; try again on a later update
+
 var count = item.TryGetComponent<Stack>(out var stack) ? stack.Count : 1;
 Log.Info($"{item.Path} x{count}", Name);
 ```
@@ -362,8 +366,8 @@ Construction reads the component map immediately, so avoid constructing many ins
 // Get a component — always use TryGetComponent; presence is not guaranteed
 if (entity.TryGetComponent<Life>(out var life)) { /* ... */ }
 
-// Pass shouldCache: false for one-off checks where you do not want to share
-// the component instance with other readers.
+// Pass shouldCache: false to avoid adding a new instance to the entity's cache.
+// An already-cached instance is still reused.
 if (entity.TryGetComponent<Life>(out var uncachedLife, shouldCache: false)) { /* ... */ }
 
 // Get the address of a component that has no SDK class, to read it with your own struct.
@@ -776,9 +780,10 @@ data-phase pricing, status display, and drawing from visible cell geometry.
 
 ## Components
 
-Retrieve any component with `TryGetComponent<T>`. Components live in `OriathHub.RemoteObjects.Components`. The entity caches the component object, but **every call on a valid entity re-reads the component from game memory**. Call it once per component, entity and frame, and pass the result around instead of asking again.
+Retrieve any component with `TryGetComponent<T>`. Components live in `OriathHub.RemoteObjects.Components`. The entity caches the component object. While `IsValid` is `true`, **each call refreshes a cached component from game memory**, including repeated calls in the same frame; the string-name overload behaves the same way. Call it once per component, entity and frame, and pass the result around instead of asking again. The component object is shared and can be updated by another caller; copy the values you need if you want to keep a snapshot.
 
-- When the entity is no longer valid (`IsValid` is `false`), the call returns the cached component with its last known values instead of reading memory.
+- When the entity is no longer valid (`IsValid` is `false`), an already-cached component is returned with its last known values instead of being refreshed. This does not make the entity live again; check `IsValid` before drawing moving entities. Setting the entity's address to zero clears its component cache and marks it invalid.
+- A successful `TryGetComponent` means a wrapper exists, not that every memory read succeeded. Components can expose defaults or previous values after a failed read; handle missing or incomplete data and retry on a later update.
 - Collections on `Actor`, `Buffs` and `Stats` are replaced with new instances on each update rather than cleared and refilled, so a reference you hold or are enumerating stays a consistent snapshot. `Mods` and `ObjectMagicProperties` refill the same lists, but only when the component's address changes.
 
 ```csharp
@@ -786,7 +791,7 @@ using OriathHub.RemoteObjects.Components;
 
 if (entity.TryGetComponent<Life>(out var life))
 {
-    // life is valid here
+    // The Life wrapper exists; use its current values.
 }
 ```
 
@@ -993,7 +998,7 @@ World-space and grid-space position.
 
 | Member | Type | Description |
 |---|---|---|
-| `WorldPosition` | `StdTuple3D<float>` | 3D world position (X, Y, Z). Z points toward the entity's healthbar. Pass directly to `WorldToScreen`. |
+| `WorldPosition` | `StdTuple3D<float>` | 3D world position (X, Y, Z). Z points toward the entity's healthbar. Pass directly to `TryWorldToScreen`. |
 | `GridPosition` | `StdTuple3D<float>` | 2D grid (map) position derived from world position. Z is always 0. |
 | `TerrainHeight` | `float` | Height of the terrain tile the entity stands on. |
 | `ModelBounds` | `StdTuple3D<float>` | Model bounding-box extents. |
@@ -1002,8 +1007,10 @@ World-space and grid-space position.
 if (entity.TryGetComponent<Render>(out var render))
 {
     // Draw text at the entity's screen position
-    var screen = world.WorldToScreen(render.WorldPosition);
-    ImGui.GetBackgroundDrawList().AddText(screen, 0xFFFFFFFF, entity.Path);
+    if (world.TryWorldToScreen(render.WorldPosition, out var screen))
+    {
+        ImGui.GetBackgroundDrawList().AddText(screen, 0xFFFFFFFF, entity.Path);
+    }
 
     // Grid position — useful for minimap overlays
     float gx = render.GridPosition.X;
@@ -1021,7 +1028,7 @@ navigate the area (monsters, minions, the player).
 | Member | Type | Description |
 |---|---|---|
 | `IsMoving` | `bool` | `true` while the entity is actively following a path. |
-| `PathWorldPositions` | `Vector2[]` | The computed path as world-space X/Y points, **destination-first**: index `0` is the destination it is heading toward, higher indices trace back toward where it came from (the entity sits near index `1`). Empty when idle. Pass each point to `WorldToScreen` (using the entity's world Z as the height) to draw the route. |
+| `PathWorldPositions` | `Vector2[]` | The computed path as world-space X/Y points, **destination-first**: index `0` is the destination it is heading toward, higher indices trace back toward where it came from (the entity sits near index `1`). Empty when idle. Pass each point to `TryWorldToScreen` (using the entity's world Z as the height) to draw the route. |
 | `MoveDirection` | `StdTuple2D<float>` | Normalized 2-D heading (unit vector) the entity is moving toward. Zero-length when idle. |
 | `CurrentNodeIndex` | `int` | Current waypoint node index, or `-1` when idle. |
 | `TargetNodeIndex` | `int` | Target waypoint node index, or `-1` when idle. |
@@ -1032,9 +1039,11 @@ if (entity.TryGetComponent<Pathfinding>(out var pf) && pf.IsMoving &&
     entity.TryGetComponent<Render>(out var render))
 {
     var height = render.WorldPosition.Z;
-    var from = world.WorldToScreen(render.WorldPosition, height);
-    var destination = world.WorldToScreen(pf.PathWorldPositions[0], height); // [0] = destination
-    ImGui.GetBackgroundDrawList().AddLine(from, destination, 0xFF00FFFF, 2f);
+    if (world.TryWorldToScreen(render.WorldPosition, height, out var from) &&
+        world.TryWorldToScreen(pf.PathWorldPositions[0], height, out var destination)) // [0] = destination
+    {
+        ImGui.GetBackgroundDrawList().AddLine(from, destination, 0xFF00FFFF, 2f);
+    }
 }
 ```
 
@@ -1118,19 +1127,24 @@ Numeric stat values, split by source.
 |---|---|---|
 | `StatsChangedByItems` | `Dictionary<GameStats, int>` | Stats from equipped items. |
 | `StatsChangedByBuffAndActions` | `Dictionary<GameStats, int>` | Stats from buffs and skills. |
+| `TryGetStat(stat, out value)` | `bool` | Gets the value the game uses for a stat, or returns `false` when the entity does not have it. Added in SDK 0.44.0. |
 | `CurrentWeaponIndex` | `int` | Active weapon set (0 = weapon I, 1 = weapon II). |
 | `IsInShapeshiftedForm` | `bool` | `true` if the entity is currently in a shapeshifted form. |
 | `ShapeshiftFormsDatRow` | `IntPtr` | Pointer to the active `ShapeshiftForms.dat` row, or `IntPtr.Zero` when not shapeshifted. Use this to identify which form is active via a raw read. |
 
+Use `TryGetStat` unless you need to know where a stat comes from. When both dictionaries hold the same stat, the game uses the value in `StatsChangedByItems`, and so does `TryGetStat`.
+
 `Stats` members are public fields (kept for compatibility with compiled plugins) — treat them as read-only; writing to them corrupts what the host and other plugins see. The two dictionaries are replaced with new instances on each update.
 
-`GameStats` is a large enum in `OriathHub.RemoteEnums`. Browse it in your IDE for the full list of stat IDs.
+`GameStats` is a large enum in `OriathHub.RemoteEnums`. Browse it in your IDE for the full list of stats.
+
+Since SDK 0.44.0 the host finds every stat in the running game by its name, and the numbers of `GameStats` never change again. A game patch that moves stat ids therefore no longer breaks a compiled plugin. A stat that is too new for `GameStats` shows up as a number above 1,000,000 that no enum member uses. Never compare a `GameStats` with a raw stat id that you read from game memory yourself.
 
 ```csharp
 if (entity.TryGetComponent<Stats>(out var stats))
 {
     // Check whether the entity is dead (stat-driven classification)
-    if (stats.StatsChangedByBuffAndActions.TryGetValue(GameStats.is_dead, out var dead) && dead > 0)
+    if (stats.TryGetStat(GameStats.is_dead, out var dead) && dead > 0)
         return;
 
     // Check active weapon set
@@ -1211,15 +1225,15 @@ if (entity.TryGetComponent<MinimapIcon>(out var icon) && icon.IconName != null)
 
 | Member | Type | Description |
 |---|---|---|
-| `IsTargetable` | `bool` | `true` if the entity can currently be targeted by the player. Combines all flags below into one predicate. |
-| `IsHighlightable` | `bool` | Raw highlight flag. Note: non-highlightable entities can still be targetable. |
+| `IsTargetable` | `bool` | `true` if the entity is attackable and passes the game's own targetable rule. |
+| `IsHighlightable` | `bool` | The game's own targetable flag. It must be `true` for the entity to be targetable, except for the few entity types the game always lets you target. |
 | `IsTargettedByPlayer` | `bool` | `true` while the player's cursor is actively targeting this entity. |
 | `HiddenfromPlayer` | `bool` | `true` when the entity is hidden from the player (contributes `false` to the combined `IsTargetable`). |
 | `NeedsTrue` | `bool` | Internal flag that must be `true` for the entity to be targetable. |
 | `MeetsQuestState` | `bool` | `true` when the entity's quest-state requirement is satisfied. |
-| `NeedsFalse` | `bool` | Internal flag that must be `false` for the entity to be targetable. |
+| `NeedsFalse` | `bool` | `true` when the game tracks the entity's item requirement. The game does not use it to decide whether the entity is targetable, and since SDK 0.44.0 neither does `IsTargetable`. |
 
-`IsTargetable` is equivalent to `IsTargetable && !HiddenfromPlayer && NeedsTrue && MeetsQuestState && !NeedsFalse`. The individual flags are useful for debugging why a specific entity is not selectable.
+`IsTargetable` follows the rule the game uses when it picks a target. Besides the flags above, the rule uses a few that the SDK does not expose, so do not rebuild it from the individual flags. They are useful for debugging why a specific entity is not selectable.
 
 ```csharp
 if (entity.TryGetComponent<Targetable>(out var targetable) && targetable.IsTargetable)
@@ -1230,8 +1244,8 @@ if (entity.TryGetComponent<Targetable>(out var targetable) && targetable.IsTarge
 // Debug why an entity is not targetable
 if (entity.TryGetComponent<Targetable>(out var t) && !t.IsTargetable)
 {
-    Log.Info($"hidden={t.HiddenfromPlayer} needsTrue={t.NeedsTrue} " +
-             $"questOk={t.MeetsQuestState} needsFalse={t.NeedsFalse}", Name);
+    Log.Info($"highlightable={t.IsHighlightable} hidden={t.HiddenfromPlayer} " +
+             $"needsTrue={t.NeedsTrue} questOk={t.MeetsQuestState}", Name);
 }
 ```
 
@@ -1921,27 +1935,27 @@ if (minimap.IsVisible)
 
 **Projecting entities onto the large/mini map — `LargeMapHelper`:**
 
-Drawing world entities on the LargeMap (or MiniMap) needs an empirically-derived isometric
-projection plus an aspect-ratio scale correction. `OriathHub.RemoteObjects.UiElement.LargeMapHelper`
-exposes that math so plugins don't have to re-derive it. All methods are stateless — pass the
-current map diagonal and scale on every call.
+The game draws the LargeMap and the MiniMap with one projection.
+`OriathHub.RemoteObjects.UiElement.LargeMapHelper` uses the same one, so your markers stay on the
+right spot at every zoom level, window size and slope. Pass the `Zoom` of the map you draw on.
+The three-argument overload uses the host's current viewport height. Do not multiply its zoom by
+`ComputeAutoScale` or a saved manual scale correction. If your plugin already offers manual calibration,
+keep that setting on an explicit compatibility path using the four-argument overload; silently dropping
+it would change existing users' saved behaviour.
 
 | Member | Description |
 |---|---|
-| `ComputeAutoScale(int width, int height, float uiScale = 1f)` | Aspect-ratio scale-fix multiplier for the large map. Multiply the LargeMap zoom by it to keep icons stable while moving. |
-| `GridDeltaToMapPixels(Vector2 gridDelta, float terrainHeightDelta, double diagonalLength, float scale)` | Converts an entity-to-player grid delta into a pixel delta from the map center. |
-| `CameraAngle` / `WorldToGridHeightFactor` / `MapScaleDivisor` | The constants behind the transform, exposed for advanced use. |
+| `GridDeltaToMapPixels(Vector2 gridDelta, float terrainHeightDelta, float zoom)` | Converts an entity-to-player grid delta into a pixel delta from the map center. SDK 0.44.0 or later. |
+| `MapHeightToGridFactor` | Terrain height that moves a point on the map as far as one unit of grid X + Y. For plugins that bake terrain height into a map texture. SDK 0.44.0 or later. |
+| `GridDeltaToMapPixels(Vector2 gridDelta, float terrainHeightDelta, double diagonalLength, float scale)` | Obsolete. An approximation that is off by up to 6%. |
+| `ComputeAutoScale(int width, int height, float uiScale = 1f)` | Scale correction for the obsolete overload. Do not combine it with the new one. It is still fine for sizing icons and text. |
+| `CameraAngle` / `WorldToGridHeightFactor` / `MapScaleDivisor` | The constants behind the obsolete overload. |
 
 ```csharp
 var largeMap = Core.States.InGameStateObject.GameUi.LargeMap;
 if (largeMap.IsVisible)
 {
     var center = largeMap.Center + largeMap.Shift + largeMap.DefaultShift;
-    var size = largeMap.Size;
-    var diagonal = Math.Sqrt((size.X * size.X) + (size.Y * size.Y));
-
-    var window = Core.Process.WindowArea;
-    var scale = LargeMapHelper.ComputeAutoScale(window.Width, window.Height) * largeMap.Zoom;
 
     var player = Core.States.InGameStateObject.CurrentAreaInstance.Player;
     if (player.TryGetComponent<Render>(out var pRender))
@@ -1960,8 +1974,7 @@ if (largeMap.IsVisible)
             var delta = LargeMapHelper.GridDeltaToMapPixels(
                 gridDelta,
                 eRender.TerrainHeight - pRender.TerrainHeight,
-                diagonal,
-                scale);
+                largeMap.Zoom);
             ImGui.GetWindowDrawList().AddCircleFilled(center + delta, 4f, 0xFF00FF00);
         }
     }
@@ -2416,6 +2429,11 @@ settings = JsonHelper.CreateOrLoadJsonFile<MySettings>(new FileInfo(path));
 JsonHelper.SaveToFile(settings, new FileInfo(path));
 ```
 
+Loading falls back to default settings if the file is unreadable or invalid. Creating the directory and
+persisting defaults is best-effort: an I/O or permission failure is logged and the in-memory defaults
+are still returned. An existing file that cannot be read because of an I/O or permission error is left
+untouched. `SaveToFile` is an explicit write and can throw; handle save failures in your plugin.
+
 ---
 
 ## Profiling
@@ -2547,8 +2565,8 @@ All read methods on `Core.Process`:
 | `ReadMemoryRequired<T>(addr)` | `T` | One struct; throws `MemoryReadException` on failure. |
 | `ReadMemoryArrayRequired<T>(addr, count)` | `T[]` | `count` contiguous structs; throws on failure. |
 | `ReadStdVector<T>(stdVector)` | `T[]` | A `std::vector<T>`. |
-| `ReadStdList<T>(stdList)` | `List<T>` | A `std::list<T>`. |
-| `ReadStdMap<TKey,TValue>(stdMap, maxSizeAllowed, enableCounting, onEach)` | `int` | Walks a `std::map`; calls `onEach(key, value)` per non-null node. **The callback runs concurrently on worker threads — make it thread-safe.** Its return value is ignored (children are always visited), so skip a node by doing no work for it. `maxSizeAllowed` caps the total nodes visited; a map reporting a larger size is not walked. Returns the number of nodes visited (`enableCounting` is kept for compatibility). |
+| `ReadStdList<T>(stdList)` | `List<T>` | A `std::list<T>`. An unreadable head returns an empty list; an unreadable later node stops the walk and returns the successfully read prefix. |
+| `ReadStdMap<TKey,TValue>(stdMap, maxSizeAllowed, enableCounting, onEach)` | `int` | Walks a `std::map`; calls `onEach(key, value)` once per readable, non-nil node address. **The callback can run concurrently on worker threads — make it thread-safe.** Its return value is ignored, so skip a node by doing no work for it. `maxSizeAllowed` caps the total nodes processed across all workers; a map reporting a larger size is not walked. Pass `enableCounting: true` for the total processed count; with `false`, worker counts are not aggregated and the return value is not a total. |
 | `ReadStdWString(stdWString)` | `string` | A `std::wstring` (UTF-16). |
 | `ReadUnicodeString(addr)` | `string` | Null-terminated UTF-16 string at a raw address. |
 
@@ -2556,7 +2574,7 @@ All read methods on `Core.Process`:
 
 - `ReadMemory`/`ReadMemoryArray` return `false` and write `default`/empty on failure — they never log or throw. Use them everywhere except top-level startup reads.
 - `*Required` variants throw `MemoryReadException`. Reserve them for one-shot sequential reads where failure indicates a real bug (e.g. a stale offset after a game patch). **Never use them on a hot path or inside a parallel loop** — a torn frame will throw, and in `Parallel.*` it becomes an `AggregateException` that crashes the host.
-- `ReadStd*` container helpers always return empty on a bad address rather than throwing.
+- `ReadStd*` helpers tolerate failed memory reads, but a live container can change during traversal. A list can return a partial prefix, and a map can skip unreadable nodes while still calling you for readable ones. Neither is an atomic snapshot. Exceptions thrown by your map callback still propagate.
 
 ### Reading `.dat`/`.datc64` tables by name
 
