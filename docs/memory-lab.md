@@ -23,7 +23,7 @@ This example finds out if a chest is open.
 2. Point at the chest. It gets an outline and a name. If the outline is on something else, turn the mouse wheel to go to a larger or smaller thing in the same place.
 3. Click. The window comes back in **Browse**, with the chest open in the tree. The click does not reach the game. To stop without choosing, right-click or press Escape.
 4. In the tree, choose **Chest** below the entity. On the right you see its values, for example `IsOpened`.
-5. Press **Copy C#** next to `IsOpened`.
+5. Press **Copy** next to `IsOpened`.
 
 You get this:
 
@@ -60,22 +60,6 @@ namespace MyCompany.ClosedChests
         public override string Name => "Closed Chests";
 
         public override string Description => "Writes a text on every closed chest.";
-
-        public override void OnEnable(bool isGameOpened)
-        {
-        }
-
-        public override void OnDisable()
-        {
-        }
-
-        public override void DrawSettings()
-        {
-        }
-
-        public override void SaveSettings()
-        {
-        }
 
         public override void DrawUI()
         {
@@ -118,11 +102,11 @@ The tree on the left starts at the same places as your code: the player, the ent
 1. Type something you can see in the game, for example your current life, and press Enter.
 2. **In the SDK** lists every place where the SDK has that value.
 3. Too many results? Change the value in the game, for example take some damage. Then press **went down**. Only the results that went down stay. **went up**, **changed** and **stayed the same** work the same way.
-4. Repeat until few are left, then press **Copy C#**.
+4. Repeat until few are left, then press **Copy**.
 
 A word also finds names in the SDK: `Health` finds the health values of `Life`.
 
-The type of the text is a guess. Change it with **Type** when the guess is wrong. With **Search** you choose where to look: only the object chosen in Browse, that object and what it points to, everything in the area, or the UI.
+The type of the text is a guess. Change it in the list after **as** when the guess is wrong. In the list after **in** you choose where to look: only the object chosen in Browse, that object and what it points to, everything in the area, or the UI.
 
 **To find a window or button of the game**, choose **UI elements, hidden ones too**, and type a part of its name or its number of children. Closed windows are searched too, so you can find one before it opens.
 
@@ -144,13 +128,13 @@ Use this when you know what happens in the game, but not which value shows it.
 
 **Entity boxes** draws a box around the entities near you. Choose which ones by kind, a part of the path, a component they must have, and distance.
 
-- Click a box. A small panel opens next to it, with the components, the values and **Copy C#**. The game does not get the clicks on a box. To play normally, turn the boxes off.
+- Click a box. A small panel opens next to it, with the components, the values and **Copy** for the C#. The game does not get the clicks on a box. To play normally, turn the boxes off.
 - **Pin** in that panel keeps it open, so you can follow several objects.
 - **Show** next to a value writes that value on every box that has it, for example `IsOpened` on all chests. In Browse the same button is called **Show in game**. This is a quick way to test an idea before you write code.
-- **Mark new entities and changed values** writes "new" or "changed" on the box for a moment.
+- **Mark new and changed ones** writes "new" or "changed" on the box for a moment.
 - **UI outlines** does the same for the windows and buttons of the game. Hold **left Alt** and click an outline to open it. You can change the key. Without the key, your clicks go to the game.
 
-The boxes stay while you use another tab. To see more of the game, fold the window with the arrow in its title.
+The boxes stay while you use another tab. To see more of the game, make the window smaller, or click its button in the taskbar to put it away.
 
 ## When the SDK does not have it
 
@@ -182,13 +166,13 @@ Raw shows the memory of the object, one row for each value:
 
 ### 2. Save it
 
-Press **Save**, give the field a name, and check the type. Under the type you see the value as it is read now. If it makes no sense, the type or the offset is wrong.
+Press **Save**, give the field a name, and check the type. Under the name you see the value as it is read now. If it makes no sense, the type or the offset is wrong.
 
 If the value is behind a pointer, the pointer is saved too, because your code needs it to get there.
 
 ### 3. Copy the code
 
-Open **My fields** and choose the field. The right side has the C# for the object, with all fields that you saved for it. Press **Copy C#** and put it into a new file of your plugin:
+Open **My fields** and choose the field. Below the list is the C# for the object, with all fields that you saved for it. Press **Copy** and put it into a new file of your plugin:
 
 ```csharp
 // Made with Memory Lab. Check the offsets there after every game patch.
@@ -229,7 +213,7 @@ Then read it like this:
 ```csharp
 if (BeamFields.TryRead(entity, out var beam))
 {
-    ImGui.Text($"Length: {beam.Length}");
+    var text = $"Length: {beam.Length}";
 }
 ```
 
@@ -257,11 +241,11 @@ Your fields are saved in `configs/MemoryLabFields.json` in the OriathHub folder.
 The game keeps names, items, monsters and much more in its own tables. **Data tables** in Browse lists the ones that are loaded now.
 
 - The game does not say what the columns are. Memory Lab guesses the size of a row and what each column holds. If the columns make no sense, type another row size.
-- Choose a row to see its columns below each other. **Copy C#** gives you the code that reads one column of every row.
+- Choose a row to see its columns below each other. **Copy** next to a column gives you the code that reads it from every row.
 - A table that the SDK already reads shows no rows. You get the C# for the table.
 - Read a table once and keep the result. Its content does not change while the game runs, and reading it every frame is slow. A game patch can change the row size and the columns.
 
-See [Reading `.dat` tables](api-overview.md#reading-datdatc64-tables-by-name) in the API reference.
+See [Reading `.dat` tables](api/raw-memory.md#reading-datdatc64-tables-by-name) in the API reference.
 
 ## If something does not work
 

@@ -1,215 +1,131 @@
-# Getting started: building an OriathHub plugin
+# Getting started
 
-An OriathHub plugin is a .NET class library loaded from the `Plugins` folder next to the running `OriathHub.exe`. Build it against the `OriathHub.Sdk` NuGet package; do not reference the OriathHub source projects from external plugins.
+Make a plugin, build it and see it run. You need:
 
-## Prerequisites
+- the [.NET 10 SDK](https://dotnet.microsoft.com/download)
+- an OriathHub that you can start
+- an editor for C#, such as Visual Studio, Rider or VS Code
 
-- .NET 10 SDK.
-- x64 build output.
-- An OriathHub host build or install for runtime testing.
+You do not need the source of OriathHub.
 
-## SDK package setup
+## 1. Copy the sample
 
-Each plugin repository ships the `OriathHub.Sdk` NuGet package as a committed file so anyone — including the Plugins Marketplace on a new machine — can build it without any extra setup.
+Copy the folder [`SampleHelloWorld`](../samples/SampleHelloWorld) and give it the name of your plugin, here `MyPlugin`:
 
-**Structure every plugin repo uses:**
-
-```
+```text
 MyPlugin/
-  SDK/
-    OriathHub.Sdk.<version>.nupkg   ← committed to git
-  nuget.config
-  MyPlugin.csproj
-  MyPlugin.cs
+├── SDK/
+│   └── OriathHub.Sdk.<version>.nupkg   the SDK
+├── nuget.config                        tells the build to take the SDK from that folder
+├── MyPlugin.csproj                     was SampleHelloWorld.csproj
+├── MyPlugin.cs                         was SampleHelloWorldPlugin.cs
+└── MyPluginSettings.cs                 was SampleHelloWorldSettings.cs
 ```
 
-**`nuget.config`** — register the local feed, re-add nuget.org, and map each package to its source:
+Then change the names in the code: the namespace, the two classes, `Name`, `Description` and `Author`.
+
+The name of the `.csproj` is important: the DLL gets it, and OriathHub looks for `Plugins\MyPlugin\MyPlugin*.dll`.
+
+## 2. Build it
+
+```powershell
+dotnet build MyPlugin.csproj -p:OriathHubDir="C:\Games\OriathHub"
+```
+
+`OriathHubDir` is the folder of the `OriathHub.exe` that you start. The build copies your DLL to `Plugins\MyPlugin` in it. To not type it every time, write it into the `.csproj`:
 
 ```xml
-<?xml version="1.0" encoding="utf-8"?>
-<configuration>
-  <packageSources>
-    <clear />
-    <add key="oriathhub-sdk" value="SDK" />
-    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
-  </packageSources>
-  <packageSourceMapping>
-    <packageSource key="oriathhub-sdk">
-      <package pattern="OriathHub.Sdk" />
-    </packageSource>
-    <packageSource key="nuget.org">
-      <package pattern="*" />
-    </packageSource>
-  </packageSourceMapping>
-</configuration>
+<OriathHubDir Condition="'$(OriathHubDir)' == ''">C:\Games\OriathHub</OriathHubDir>
 ```
 
-The `packageSourceMapping` block makes NuGet take `OriathHub.Sdk` only from your committed `SDK/` folder, never from nuget.org. `OriathHub.Sdk` is not published on nuget.org, so without the mapping anyone could upload a package with that name there and a restore could pick it up instead of yours. Everything else (ImGui, ImageSharp, your own dependencies) still comes from nuget.org.
+When the folder does not exist, the build still works, and the DLL is only in `bin`.
 
-To obtain the `.nupkg`: download `OriathHub.Sdk.<version>.nupkg` from the [OriathHubSDK releases page](https://github.com/danthespal/OriathHubSDK/releases). Each release is tagged with its SDK version and lists what changed for plugin authors. Copy the file into your plugin's `SDK/` and commit it.
+## 3. Turn it on
 
-If your `.gitignore` contains a broad `*.nupkg` rule, un-ignore this specific path:
+1. Start OriathHub and open the **Plugins** tab.
+2. Choose your plugin, and turn it on with the switch next to its name. New plugins start turned off.
 
-```gitignore
-!SDK/*.nupkg
-```
+Enter an area: your life now shows in the left top corner of the game, and on the **Dashboard** of the plugin.
 
-Use the package version matching the OriathHub build you target. When you update the SDK version, replace the `.nupkg` in `SDK/`, update the `Version` in your `PackageReference` to match, and commit both.
+**After every change:** build again, and press **Reload** on the page of your plugin. You do not have to restart OriathHub or the game.
 
-## Plugins Marketplace readiness
+Not there? See [Troubleshooting](troubleshooting.md).
 
-The in-app Plugins Marketplace can build and install a plugin straight from its Git repository, but only when the repo passes a few structural checks. A plugin that fails them is shown as *Cannot be built*, with the reason in its details (*Packaging error* with the side list window layout; hover it for the reason). Make sure your repo has all of the following:
+## 4. Understand it
 
-- A `PackageReference` to `OriathHub.Sdk` in the plugin `.csproj`.
-- The SDK package committed at `SDK/OriathHub.Sdk.*.nupkg` — directly inside the `SDK/` folder, not a nested subfolder.
-- `<TargetFramework>net10.0-windows</TargetFramework>`.
-- A post-build `CopyToHostPluginsDir` target that references `OriathHubDir` (the project template below has one).
-
-These are the same pieces the manual setup already produces; the list is just what the Marketplace verifies before offering a one-click build.
-
-A repo with more than one `.csproj` (e.g. a plugin plus a shared library project) is supported — the Marketplace builds the project whose name matches the repo and lets you pick a different one. Just make sure your build deploys every DLL the plugin needs; see [Multi-project plugins](gotchas.md#multi-project-plugins-a-shared-library-alongside-the-plugin) in Gotchas.
-
-## Distributing a closed-source plugin (release ZIP)
-
-If you don't want to publish your source, ship the **compiled** plugin as a `.zip` attached to a GitHub Release instead. The Marketplace auto-detects this — when the repo a user pastes has a latest release carrying a `.zip` asset, it downloads and extracts that release directly instead of cloning and building, so the user never needs the .NET SDK.
-
-See [Distributing as a release ZIP](distributing-as-release.md) for the full setup (GitHub repo, ZIP layout, release tag, and updates).
-
-To keep the repository itself private, so only licensed OriathHub users can download it from the Marketplace, see [Publishing a private plugin](private-plugins.md).
-
-## 1. Create the project
-
-```xml
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <OutputType>Library</OutputType>
-    <!-- net10.0-windows matches the host; host APIs are [SupportedOSPlatform("windows")], so a
-         plain net10.0 plugin raises CA1416 on every host call. -->
-    <TargetFramework>net10.0-windows</TargetFramework>
-    <PlatformTarget>x64</PlatformTarget>
-    <Nullable>enable</Nullable>
-    <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <NoWarn>1701;1702;1591</NoWarn>
-  </PropertyGroup>
-
-  <ItemGroup>
-    <!-- Must match the OriathHub.Sdk.<version>.nupkg committed in SDK/. -->
-    <PackageReference Include="OriathHub.Sdk" Version="0.44.0" />
-  </ItemGroup>
-
-  <PropertyGroup>
-    <!-- Folder that holds the running OriathHub.exe. Set it to your install so the build
-         auto-deploys the plugin. Left unset/non-existent, the deploy step is skipped and the
-         built DLL just stays in bin\ for you to copy manually. -->
-    <OriathHubDir Condition="'$(OriathHubDir)' == ''">C:\Games\OriathHub</OriathHubDir>
-  </PropertyGroup>
-
-  <!-- Deploy only your plugin DLL to the host output folder. The folder is named after the
-       assembly because the loader looks for Plugins/<FolderName>/<FolderName>*.dll. Skipped when
-       OriathHubDir does not exist, so a build without an install still succeeds. -->
-  <Target Name="CopyToHostPluginsDir" AfterTargets="Build" Condition="Exists('$(OriathHubDir)')">
-    <Copy SourceFiles="$(OutDir)$(TargetName)$(TargetExt)"
-          DestinationFolder="$(OriathHubDir)\Plugins\$(AssemblyName)"
-          SkipUnchangedFiles="true" />
-  </Target>
-</Project>
-```
-
-Set `OriathHubDir` to the folder that contains the `OriathHub.exe` you run — either in the project as above, or per build: `dotnet build MyPlugin.csproj -p:OriathHubDir="C:\Games\OriathHub"`. The `Exists` condition means a build without a matching install simply skips the copy instead of failing.
-
-The loader looks for `Plugins/<FolderName>/<FolderName>*.dll`. Your folder name and assembly name do not have to be identical, but the DLL file name must start with the folder name.
-
-## 2. Write the plugin class
-
-Derive exactly one `sealed` class from `PluginBase`:
+This is a whole plugin:
 
 ```csharp
-namespace MyCompany.MyPlugin
+namespace OriathHub.Plugins.MyPlugin
 {
     using ImGuiNET;
-    using OriathHub;
     using OriathHub.Plugin;
     using OriathHub.RemoteEnums;
     using OriathHub.RemoteObjects.Components;
-    using OriathHub.Utils;
+    using System.Collections.Generic;
+    using System.Numerics;
 
+    // What gets saved
+    public sealed class MySettings
+    {
+        public bool ShowText = true;
+    }
+
+    // OriathHub looks for one sealed class that derives from PluginBase
     public sealed class MyPlugin : PluginBase
     {
+        private MySettings settings = new();
+
+        // Only these two are required. Everything below is optional
         public override string Name => "My Plugin";
-        public override string Description => "Shows a small live status window.";
-        public override string Author => "You";
-        public override string Version => "1.0.0";
+        public override string Description => "Shows your life over the game.";
 
-        public override void OnEnable(bool isGameOpened)
+        // Turned on: load the settings
+        public override void OnEnable(bool isGameOpened) => settings = LoadSettings<MySettings>();
+
+        // OriathHub calls this when it is time to save
+        public override void SaveSettings() => SaveSettings(settings);
+
+        // The settings, as a list. OriathHub draws them on the page of your plugin
+        public override IEnumerable<PluginSetting> GetSettings()
         {
-            Log.Info($"enabled; game attached: {isGameOpened}", Name);
+            yield return new SwitchSetting("Text", "Show text", settings.ShowText, on => settings.ShowText = on);
         }
 
-        public override void OnDisable()
-        {
-        }
-
-        public override void DrawSettings()
-        {
-        }
-
+        // Every frame: draw over the game
         public override void DrawUI()
         {
-            if (ImGui.Begin("My Plugin"))
+            if (!settings.ShowText || Core.States.GameCurrentState != GameStateTypes.InGameState)
+                return;
+
+            var player = Core.States.InGameStateObject.CurrentAreaInstance.Player;
+            if (player.TryGetComponent<Life>(out var life))
             {
-                ImGui.Text($"State: {Core.States.GameCurrentState}");
-
-                if (Core.States.GameCurrentState == GameStateTypes.InGameState)
-                {
-                    var area = Core.States.InGameStateObject.CurrentAreaInstance;
-                    ImGui.Text($"Awake entities: {area.AwakeEntities.Count}");
-
-                    if (area.Player.TryGetComponent<Life>(out var life))
-                    {
-                        ImGui.Text($"Player HP: {life.Health.Current} / {life.Health.Total}");
-                    }
-                }
-                else
-                {
-                    ImGui.TextDisabled("Enter a game area to see live entity data.");
-                }
+                // 0, 0 is the left top corner of the game
+                ImGui.GetBackgroundDrawList().AddText(new Vector2(20, 20), 0xFFFFFFFF, $"Life: {life.Health.Current} of {life.Health.Total}");
             }
-
-            ImGui.End();
-        }
-
-        public override void SaveSettings()
-        {
         }
     }
 }
 ```
 
-If the DLL contains zero or more than one sealed `PluginBase` subclass, the loader logs a warning and skips that DLL.
+Three things to remember:
 
-## 3. Build and install
+1. **Everything about the game begins at `Core`.** Check `GameCurrentState` first, because most of it is only there while the player is in an area.
+2. **An entity is made of components.** Ask for one with `TryGetComponent`, and use it only when you get `true`.
+3. **Two places to show something.** `DrawUI` draws over the game, and is the only place for ImGui. Everything to read or change goes on the page of your plugin: `GetSettings` for settings, and [`DrawDashboard`](examples.md#show-live-values) for live values and buttons. Do not make ImGui windows.
 
-1. Build your plugin:
+## Where to go next
 
-   ```powershell
-   dotnet build PATH\TO\MyPlugin.csproj -c Debug
-   ```
+- [Plugin lifecycle](plugin-lifecycle.md): when each method runs.
+- [Avalonia components](avalonia-components.md): every control for the page of your plugin, with pictures.
+- [Examples](examples.md): draw over monsters, react to keys, and more.
+- [Memory Lab](memory-lab.md): point at something in the game, and copy the C# that reads it.
+- [All pages, and a table of common tasks](README.md).
 
-2. Confirm the DLL landed under your install's `Plugins` folder:
+## Add files or other libraries
 
-   ```text
-   <OriathHubDir>/Plugins/MyPlugin/MyPlugin.dll
-   ```
-
-3. Launch OriathHub, open the **My plugins** tab, and turn your plugin on. With the *Side list (old)* window layout, use the switch next to its name in the list on the left.
-
-During development, rebuild the plugin, right-click its tile on the **My plugins** tab (or click the three dots on the tile or on the plugin's page), and choose **Reload**. With the side list, **Reload** is a button at the top of the plugin's page. OriathHub loads plugin DLLs from an in-memory byte copy, so the file on disk is not locked while the host is running.
-
-## 4. Add assets or extra dependencies only when needed
-
-The SDK references `OriathHub`, `GameOffsets`, ImGui, Coroutine, Newtonsoft.Json, and ImageSharp for compilation. Do not copy those assemblies beside your plugin.
-
-If your plugin has assets, copy them into the same plugin folder and load them through `DllDirectory`:
+Copy pictures and other files next to your DLL, and find them with `DllDirectory`:
 
 ```xml
 <Target Name="CopyAssetsToHost" AfterTargets="Build" Condition="Exists('$(OriathHubDir)')">
@@ -222,12 +138,30 @@ If your plugin has assets, copy them into the same plugin folder and load them t
 </Target>
 ```
 
-If your plugin references a NuGet package that OriathHub does not already ship, set `<EnableDynamicLoading>true</EnableDynamicLoading>` and copy that package's runtime DLLs beside your plugin DLL.
+ImGui.NET, ClickableTransparentOverlay, Coroutine, Newtonsoft.Json and SixLabors.ImageSharp come with OriathHub, so do not copy those. For other NuGet packages, see [Dependencies](gotchas.md#adding-a-third-party-dependency).
 
-## Next steps
+## Share it on the Marketplace
 
-- [Plugin lifecycle](plugin-lifecycle.md): when each method is called, how settings are saved, and how to clean up for reloads.
-- [Memory Lab](memory-lab.md): see live game data in OriathHub and copy the C# that reads it.
-- [Plugin examples](examples.md): small examples for drawing, settings, game-state reads, events, textures, and raw memory reads.
-- [API reference](api-overview.md): the public data surface exposed by the host.
-- [Gotchas](gotchas.md): discovery rules, shared assemblies, extra dependencies, and reload caveats.
+The Marketplace in OriathHub can build and install a plugin from its Git repository. It checks these things first, and shows *Cannot be built* with the reason in the details when one is missing:
+
+- `<TargetFramework>net10.0-windows</TargetFramework>` and a `PackageReference` to `OriathHub.Sdk` in the `.csproj`.
+- The SDK package in the repository, directly in the `SDK/` folder: `SDK/OriathHub.Sdk.<version>.nupkg`.
+- The target `CopyToHostPluginsDir` that uses `OriathHubDir`.
+
+A copy of `SampleHelloWorld` has all of them. If your `.gitignore` has the rule `*.nupkg`, add an exception, or the package is not in the repository:
+
+```gitignore
+!SDK/*.nupkg
+```
+
+With more than one `.csproj`, the Marketplace builds the one with the name of the repository, and the user can choose another. See [Multi-project plugins](gotchas.md#multi-project-plugins-a-shared-library-alongside-the-plugin).
+
+You do not have to show your source: give out a [release ZIP](distributing-as-release.md), or keep the repository [private](private-plugins.md).
+
+## Update the SDK
+
+Download the new `OriathHub.Sdk.<version>.nupkg` from the [releases page](https://github.com/danthespal/OriathHubSDK/releases). Each release lists what changed. Then change three things together: the file in `SDK/`, the `Version` in the `.csproj`, and what the compiler complains about. Use the SDK that belongs to the OriathHub you make the plugin for.
+
+### Why the `nuget.config`
+
+`OriathHub.Sdk` is not on nuget.org. Without the `packageSourceMapping` in `nuget.config`, somebody could put another package there with that name, and your build could take it. The file in the sample makes sure that the SDK only comes from your `SDK/` folder, and everything else from nuget.org.

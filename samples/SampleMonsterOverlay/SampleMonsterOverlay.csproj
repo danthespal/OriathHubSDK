@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Drawing over the game world and the large map.
+    SampleHelloWorld.csproj explains every part of this file.
+  -->
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+    <Nullable>enable</Nullable>
+    <NoWarn>1701;1702;1591</NoWarn>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Must match ../SampleHelloWorld/SDK/OriathHub.Sdk.<version>.nupkg. Sdk/build-sdk.ps1 updates both. -->
+    <PackageReference Include="OriathHub.Sdk" Version="1.0.0" />
+  </ItemGroup>
+
+  <!-- The known ImageSharp 3.1.12 advisories of the SDK (see docs/gotchas.md). This plugin decodes no images. -->
+  <ItemGroup>
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-v76p-62qx-wwq2" />
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-gwg2-r3hj-4w44" />
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-j3p4-wp97-rph4" />
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-j9gm-c75j-xc9q" />
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-wmxv-xphr-5c9g" />
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-jjfr-hcj7-qf5w" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OriathHubDir Condition="'$(OriathHubDir)' == '' and '$(HostTfm)' != ''">$(MSBuildThisFileDirectory)..\..\..\OriathHub.Desktop\bin\$(Configuration)\$(HostTfm)</OriathHubDir>
+  </PropertyGroup>
+
+  <Target Name="CopyToHostPluginsDir" AfterTargets="Build" Condition="Exists('$(OriathHubDir)')">
+    <Copy SourceFiles="$(OutDir)$(TargetName)$(TargetExt)"
+          DestinationFolder="$(OriathHubDir)\Plugins\$(AssemblyName)"
+          SkipUnchangedFiles="true" />
+  </Target>
+
+</Project>

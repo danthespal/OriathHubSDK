@@ -1,93 +1,58 @@
 # OriathHub.Sdk
 
-SDK for building OriathHub plugins. Reference this single package to compile a plugin without referencing the OriathHub source tree.
-
-The package provides compile-time reference assemblies for:
-
-- `OriathHub.dll`: host API, including `Core`, `RemoteObjects`, `Components`, `States`, `RemoteEnums`, `Utils`, and `PluginBase`.
-- `GameOffsets.dll`: public native container layouts under `GameOffsets.Natives.*`, such as `StdVector`, `StdMap`, and `StdWString`.
-
-The game-specific offset structs under `GameOffsets.Objects.*` are not part of the SDK package. Read game data through the host wrappers first; define your own `[StructLayout]` types only when a plugin needs a raw memory read that the host does not wrap yet.
-
-The package also declares the third-party libraries plugins commonly compile against: `ClickableTransparentOverlay`/ImGui.NET, `Coroutine`, `Newtonsoft.Json`, and `SixLabors.ImageSharp`.
-
-At runtime the host already has the SDK assemblies loaded. Ship your plugin DLL, plugin assets, and any extra non-SDK dependencies only.
-
-## Account risk
-
-Reading another process's memory for an online game can carry account risk under the game's Terms of Service. OriathHub is read-only by design: plugins must not write to game memory, inject code, or otherwise modify the game process.
-
-## Quick start
-
-```xml
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <OutputType>Library</OutputType>
-    <!-- net10.0-windows matches the host and avoids CA1416 on host API calls. -->
-    <TargetFramework>net10.0-windows</TargetFramework>
-    <PlatformTarget>x64</PlatformTarget>
-    <Nullable>enable</Nullable>
-  </PropertyGroup>
-
-  <ItemGroup>
-    <PackageReference Include="OriathHub.Sdk" Version="0.44.0" />
-  </ItemGroup>
-</Project>
-```
+Everything you need to write a plugin for OriathHub, without its source code.
 
 ```csharp
-namespace MyCompany.MyPlugin
+namespace OriathHub.Plugins.MyPlugin
 {
     using ImGuiNET;
-    using OriathHub;
     using OriathHub.Plugin;
+    using System.Numerics;
 
     public sealed class MyPlugin : PluginBase
     {
         public override string Name => "My Plugin";
-        public override string Description => "Shows a small status window.";
-
-        public override void OnEnable(bool isGameOpened)
-        {
-        }
-
-        public override void OnDisable()
-        {
-        }
-
-        public override void DrawSettings()
-        {
-        }
+        public override string Description => "Shows how many entities are near you.";
 
         public override void DrawUI()
         {
-            if (ImGui.Begin("My Plugin"))
-            {
-                ImGui.Text($"Game attached: {Core.Process.Pid != 0}");
-            }
-
-            ImGui.End();
-        }
-
-        public override void SaveSettings()
-        {
+            var entities = Core.States.InGameStateObject.CurrentAreaInstance.AwakeEntities.Count;
+            ImGui.GetBackgroundDrawList().AddText(new Vector2(20, 20), 0xFFFFFFFF, $"Entities: {entities}");
         }
     }
 }
 ```
 
-Build the plugin and copy the resulting DLL to the host's runtime plugin folder (the folder containing `OriathHub.exe`):
+This is a complete plugin. It draws a text over the game.
 
-```text
-<OriathHubDir>/Plugins/MyPlugin/MyPlugin.dll
+Settings, buttons, tables and values to read go on the page of your plugin in the OriathHub window. That window is made with Avalonia. Its [components](docs/avalonia-components.md) are ready to use: you return a list of them, and OriathHub shows them. ImGui is only for drawing over the game: do not make windows or controls with it.
+
+## Start here
+
+1. Copy [`samples/SampleHelloWorld`](samples/SampleHelloWorld). It has the project file, the package and a working plugin.
+2. Follow [Getting started](docs/getting-started.md) to build it and turn it on.
+3. Open the [documentation](docs/README.md) for everything else. It has a table of common tasks and where to read about them.
+
+Each of the five [samples](samples) is about one topic: the first plugin, settings, drawing over monsters, stash prices, and data the SDK does not have.
+
+Already have a plugin? See [Moving to SDK 1.0.0](docs/migrating-to-1.0.md).
+
+## Get the package
+
+Download `OriathHub.Sdk.1.0.0.nupkg` from the [releases page](https://github.com/danthespal/OriathHubSDK/releases), put it in the `SDK/` folder of your plugin, and use the same version in your `PackageReference`:
+
+```xml
+<PackageReference Include="OriathHub.Sdk" Version="1.0.0" />
 ```
 
-The loader scans `Plugins/<FolderName>/<FolderName>*.dll` next to the running `OriathHub.exe`.
+## What is in the package
 
-To see live game data and copy the C# for it, use the [Memory Lab](docs/memory-lab.md) window in OriathHub.
+- `OriathHub.Core.dll`: the API of OriathHub. It is only for the compiler. When your plugin runs, it uses the DLL of the OriathHub it runs in.
+- `GameOffsets.dll`: the basic containers of the game, such as `StdVector` and `StdWString`, for [raw reads](docs/api/raw-memory.md).
+- References to the libraries that OriathHub shares with plugins: ImGui.NET, ClickableTransparentOverlay, Coroutine, Newtonsoft.Json and SixLabors.ImageSharp.
 
-See [`docs/`](docs/README.md) for the full guide and [`docs/examples.md`](docs/examples.md) for focused snippets. Complete package-consumer projects live under [`samples/`](samples/), including `SampleHelloWorld` and `SampleStashPricing`.
+Do not ship any of these with your plugin. Ship your own DLL, your own files, and libraries that are not in this list.
 
-## Getting the package
+## Account risk
 
-Download `OriathHub.Sdk.<version>.nupkg` from the [releases page](https://github.com/danthespal/OriathHubSDK/releases), commit it in your plugin's `SDK/` folder, and set the same version in your `PackageReference`. [Getting started](docs/getting-started.md) shows the full repository layout and `nuget.config`.
+Reading the memory of an online game can put the account at risk under its Terms of Service. OriathHub only reads. Plugins must never write to the game's memory, put code into the game, or change it in another way.

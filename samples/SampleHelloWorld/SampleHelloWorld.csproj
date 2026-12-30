@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    SampleHelloWorld — a minimal reference plugin built the way an EXTERNAL author would build:
-    it references the OriathHub.Sdk NuGet package instead of the OriathHub source projects.
+    SampleHelloWorld — the smallest complete plugin, and the project to copy for your own. It references
+    the OriathHub.Sdk NuGet package, not the source projects of OriathHub.
 
     The package comes from SDK/ (see nuget.config); download newer versions from
     https://github.com/danthespal/OriathHubSDK/releases. Build from this folder with:
@@ -23,7 +23,7 @@
 
   <ItemGroup>
     <!-- Must match SDK/OriathHub.Sdk.<version>.nupkg. Sdk/build-sdk.ps1 updates both together. -->
-    <PackageReference Include="OriathHub.Sdk" Version="0.44.0" />
+    <PackageReference Include="OriathHub.Sdk" Version="1.0.0" />
   </ItemGroup>
 
   <!-- Silences the SDK's known ImageSharp 3.1.12 advisories (see docs/gotchas.md, "ImageSharp audit
@@ -49,12 +49,12 @@
       The default below resolves to the in-repo host output so the sample still deploys when built
       inside the OriathHub repository.
     -->
-    <OriathHubDir Condition="'$(OriathHubDir)' == '' and '$(HostTfm)' != ''">$(MSBuildThisFileDirectory)..\..\..\OriathHub\bin\$(Configuration)\$(HostTfm)</OriathHubDir>
+    <OriathHubDir Condition="'$(OriathHubDir)' == '' and '$(HostTfm)' != ''">$(MSBuildThisFileDirectory)..\..\..\OriathHub.Desktop\bin\$(Configuration)\$(HostTfm)</OriathHubDir>
   </PropertyGroup>
 
   <!--
     Deploy only this plugin's own DLL into the host's Plugins/SampleHelloWorld/ folder.
-    OriathHub.dll, GameOffsets.dll and the shared third-party DLLs already live in the host
+    OriathHub.Core.dll, GameOffsets.dll and the shared third-party DLLs already live in the host
     output directory, so they must not be copied here. Skipped when OriathHubDir is unset or does
     not exist, so a standalone build (no host install) still succeeds.
   -->

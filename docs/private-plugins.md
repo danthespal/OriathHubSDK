@@ -17,7 +17,7 @@ Set it up exactly like a public Marketplace plugin.
 
 A **release ZIP** plugin follows [Distributing as a release ZIP](distributing-as-release.md); nothing changes for a private repository.
 
-A **source** plugin must pass the [Plugins Marketplace readiness](getting-started.md#plugins-marketplace-readiness) checks:
+A **source** plugin must pass the [Plugins Marketplace readiness](getting-started.md#share-it-on-the-marketplace) checks:
 
 - a `net10.0-windows` / `x64` class library referencing `OriathHub.Sdk`;
 - an `SDK/` folder with the `OriathHub.Sdk.<version>.nupkg` committed in it;

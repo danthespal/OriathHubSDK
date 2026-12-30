@@ -1,6 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- End-to-end example of the packaged inventory, visible-stash, and pricing APIs. -->
+  <!--
+    Leases, visible stash cells and shared item prices.
+    SampleHelloWorld.csproj explains every part of this file.
+  -->
   <PropertyGroup>
     <OutputType>Library</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
@@ -11,12 +14,11 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Must match SDK/OriathHub.Sdk.<version>.nupkg. Sdk/build-sdk.ps1 updates both together. -->
-    <PackageReference Include="OriathHub.Sdk" Version="0.44.0" />
+    <!-- Must match ../SampleHelloWorld/SDK/OriathHub.Sdk.<version>.nupkg. Sdk/build-sdk.ps1 updates both. -->
+    <PackageReference Include="OriathHub.Sdk" Version="1.0.0" />
   </ItemGroup>
 
-  <!-- Silences the SDK's known ImageSharp 3.1.12 advisories (see docs/gotchas.md, "ImageSharp audit
-       warnings"). Safe here: this plugin decodes no images. Remove once the SDK moves past 3.1.12. -->
+  <!-- The known ImageSharp 3.1.12 advisories of the SDK (see docs/gotchas.md). This plugin decodes no images. -->
   <ItemGroup>
     <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-v76p-62qx-wwq2" />
     <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-gwg2-r3hj-4w44" />
@@ -27,7 +29,7 @@
   </ItemGroup>
 
   <PropertyGroup>
-    <OriathHubDir Condition="'$(OriathHubDir)' == '' and '$(HostTfm)' != ''">$(MSBuildThisFileDirectory)..\..\..\OriathHub\bin\$(Configuration)\$(HostTfm)</OriathHubDir>
+    <OriathHubDir Condition="'$(OriathHubDir)' == '' and '$(HostTfm)' != ''">$(MSBuildThisFileDirectory)..\..\..\OriathHub.Desktop\bin\$(Configuration)\$(HostTfm)</OriathHubDir>
   </PropertyGroup>
 
   <Target Name="CopyToHostPluginsDir" AfterTargets="Build" Condition="Exists('$(OriathHubDir)')">
