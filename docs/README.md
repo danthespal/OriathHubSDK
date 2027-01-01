@@ -36,6 +36,7 @@ Keep the [API reference](api-overview.md) open next to it. Prefer reading a comp
 | find out how to read something I see in the game | [Memory Lab](memory-lab.md): point at it, and copy the C# |
 | read something the SDK does not have | [Raw memory](api/raw-memory.md), sample [SampleCustomMemory](../samples/SampleCustomMemory) |
 | move the mouse or click | [Mouse control](api/drawing-and-input.md#mouse-control) |
+| get the OriathHub window out of the way | [Fold the OriathHub window](api/drawing-and-input.md#fold-the-oriathhub-window) |
 | use a NuGet package or a second project | [Dependencies](gotchas.md#adding-a-third-party-dependency) |
 | find out why my plugin does not work | [Troubleshooting](troubleshooting.md) |
 | update a plugin that was made for an older SDK | [Moving to SDK 1.0.0](migrating-to-1.0.md) |

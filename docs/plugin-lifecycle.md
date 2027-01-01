@@ -53,6 +53,7 @@ These are there for you to call:
 | `StartCoroutine(routine, name)` | Start a coroutine that ends with the plugin, see [Coroutines](#coroutines-and-events). |
 | `TrackDisposable(thing)` | Dispose something when the plugin is turned off, for example a [lease](gotchas.md#some-data-requires-an-opt-in-lease). |
 | `StartMouse(settings, out problem)` | Move the mouse and click, see [Mouse control](api/drawing-and-input.md#mouse-control). |
+| `FoldWindow()` | Fold the OriathHub window to its title bar until you dispose the result, see [Fold the OriathHub window](api/drawing-and-input.md#fold-the-oriathhub-window). |
 
 ## Settings
 
@@ -107,7 +108,7 @@ All events are in the [API reference](api/core.md#coroutine-events).
 
 ## Clean up
 
-OriathHub ends what you started with `StartCoroutine`, `TrackCoroutine`, `TrackDisposable` and `StartMouse`, also when your `OnDisable` throws. The rest is yours:
+OriathHub ends what you started with `StartCoroutine`, `TrackCoroutine`, `TrackDisposable`, `StartMouse` and `FoldWindow`, also when your `OnDisable` throws. The rest is yours:
 
 | You used | In `OnDisable` |
 |---|---|

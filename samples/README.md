@@ -24,4 +24,4 @@ dotnet build SampleHelloWorld/SampleHelloWorld.csproj -p:OriathHubDir="C:\Games\
 2. Rename the folder and the `.csproj` to the name of your plugin, for example `MyPlugin`. The DLL gets the name of the `.csproj`, and OriathHub looks for `Plugins/MyPlugin/MyPlugin*.dll`.
 3. Rename the namespace and the classes, and change `Name` and `Description`.
 
-Only `SampleHelloWorld` is laid out like a repository that the Marketplace can build. The other samples borrow its SDK package through [`nuget.config`](nuget.config).
+Every sample is laid out like a repository that the Marketplace can build: it has its own `SDK` folder with the package, and its own `nuget.config`.

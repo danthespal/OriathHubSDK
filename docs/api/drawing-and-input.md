@@ -234,3 +234,32 @@ The members in the first table take time. They return waits, and **do nothing un
 - Only one plugin can use the mouse at a time. `StartMouse` returns `null` with the reason when another one does, when a mouse button is down, when the game is in controller mode, or when neither the game nor OriathHub is in front.
 - A session ends when the user presses Esc or moves the mouse, when the game loses focus, when a target is outside the game window, when another window covers the place to press or scroll (your own ImGui windows count), when your plugin is turned off or reloaded, and when it runs no step for 10 seconds. While you wait for the game, wait with `Pause`.
 - It cannot know whether a click worked. Check the result in the game's own state before the next step, and stop when it is not what you expected.
+
+## Fold the OriathHub window
+
+*(SDK 1.1.0)* `FoldWindow()` on `PluginBase` folds the OriathHub window to its title bar, like a double click on that bar. Use it when the window can be in the way, for example when a button on your page starts something that clicks in the game. Dispose what it returns to open the window again:
+
+```csharp
+private IEnumerator<Wait> Sort(MouseSession mouse)
+{
+    using (mouse)
+    using (FoldWindow())
+    {
+        foreach (var item in itemsToMove)
+        {
+            foreach (var wait in mouse.Click(item.Position + (item.Size / 2f)))
+                yield return wait;
+        }
+    }   // the window opens again
+}
+```
+
+When the work does not fit in one block, keep the result in a field and call `Dispose()` on it at the end.
+
+- Folding takes a moment. The steps of a `MouseSession` that take time wait for it, so you need no pause of your own. `ButtonDown` does not wait.
+- The user decides. When they have folded or hidden the window already, nothing happens, and `Dispose()` does not open it. When they open it while your plugin works, it stays open.
+- When several plugins fold the window, it opens after the last one is done.
+- OriathHub opens it again when your plugin is turned off or reloaded.
+- `Cancel()` on a coroutine does not run its `using` blocks. Dispose the result yourself when you cancel one.
+- The title bar stays on the screen. When it covers a target, a `MouseSession` still stops and says so.
+- It does nothing during the first setup and the tour of the window.

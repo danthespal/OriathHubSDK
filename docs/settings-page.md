@@ -14,7 +14,7 @@ The page is made of [Avalonia components](avalonia-components.md). That page sho
 | `GetSettings()` or `DrawSettings()` | On the page, and in search results. |
 | `DrawDashboard()`, `DrawAdvancedSettings()` | On tabs of their own, see [Dashboard, Settings and Advanced](#dashboard-settings-and-advanced). |
 
-You do not write any code for the on/off switch, **Reload**, loadouts, updates or error messages. While your plugin is off, the page shows a button to turn it on. When your plugin throws while its settings are read or drawn, the player sees the error on its page.
+You do not write any code for the on/off switch, **Reload**, loadouts, updates or error messages. While your plugin is off, the page shows a button to turn it on. Every page ends with the tab **About**, with the loadouts and the folder of your plugin. When your plugin throws while its settings are read or drawn, the player sees the error on its page.
 
 ## Describe your settings
 
@@ -77,7 +77,7 @@ yield return new ChoiceSetting("Overlay", "Position", (int)settings.Position, ne
 
 ### Dashboard, Settings and Advanced
 
-A plugin's page can have up to three tabs. Each one is a method that returns a list of settings, just like `GetSettings()`. Override only what you need:
+A plugin's page can have up to three tabs of its own, before the tab **About** that every plugin has. Each one is a method that returns a list of settings, just like `GetSettings()`. Override only what you need:
 
 | Method | Tab | For |
 |---|---|---|
@@ -85,7 +85,7 @@ A plugin's page can have up to three tabs. Each one is a method that returns a l
 | `GetSettings()` or `DrawSettings()` | **Settings** | The everyday controls |
 | `DrawAdvancedSettings()` | **Advanced** | Technical values that most players rarely change |
 
-- A tab is only there when you override its method. A plugin that only overrides `GetSettings()` has a page **without tabs**.
+- A tab is only there when you override its method. A plugin that only overrides `GetSettings()` has the tabs **Settings** and **About**, and one that overrides none of them has only **About**.
 - `GetSettings()` and `DrawSettings()` fill the same tab. Use one of them. When you override both, the settings of `DrawSettings()` come last.
 - The first tab you have is open when the player first opens the page. After that, the page remembers the last one.
 - All rules above apply to the three methods too. The search finds the settings on every tab.

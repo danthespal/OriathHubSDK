@@ -39,10 +39,10 @@ Already have a plugin? See [Moving to SDK 1.0.0](docs/migrating-to-1.0.md).
 
 ## Get the package
 
-Download `OriathHub.Sdk.1.0.0.nupkg` from the [releases page](https://github.com/danthespal/OriathHubSDK/releases), put it in the `SDK/` folder of your plugin, and use the same version in your `PackageReference`:
+Download `OriathHub.Sdk.1.1.0.nupkg` from the [releases page](https://github.com/danthespal/OriathHubSDK/releases), put it in the `SDK/` folder of your plugin, and use the same version in your `PackageReference`:
 
 ```xml
-<PackageReference Include="OriathHub.Sdk" Version="1.0.0" />
+<PackageReference Include="OriathHub.Sdk" Version="1.1.0" />
 ```
 
 ## What is in the package

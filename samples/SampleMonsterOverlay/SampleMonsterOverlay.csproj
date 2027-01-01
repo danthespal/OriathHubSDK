@@ -14,8 +14,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Must match ../SampleHelloWorld/SDK/OriathHub.Sdk.<version>.nupkg. Sdk/build-sdk.ps1 updates both. -->
-    <PackageReference Include="OriathHub.Sdk" Version="1.0.0" />
+    <!-- Must match SDK/OriathHub.Sdk.<version>.nupkg. Sdk/build-sdk.ps1 updates both together. -->
+    <PackageReference Include="OriathHub.Sdk" Version="1.1.0" />
   </ItemGroup>
 
   <!-- The known ImageSharp 3.1.12 advisories of the SDK (see docs/gotchas.md). This plugin decodes no images. -->
